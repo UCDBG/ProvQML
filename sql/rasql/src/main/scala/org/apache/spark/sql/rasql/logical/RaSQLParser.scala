@@ -155,6 +155,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
      */
     lazy val recursive_select: Parser[Project] =
         SELECT ~> repsep(projection, ",") ~
+            (AS ~> expression).? ~
             (FROM   ~> recursive_relations) ~
             (WHERE  ~> expression).? ^^ {
             case p ~ rr ~ c =>
@@ -187,6 +188,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
      */
     protected lazy val simple_select: Parser[Project] =
         SELECT ~> rep1sep(projection, ",") ~
+            (AS ~> expression).? ~
             (FROM   ~> relations).? ~
             (WHERE  ~> expression).? ^^ {
             case p ~ r ~ f =>

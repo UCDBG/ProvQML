@@ -246,7 +246,7 @@ object RaSQLExperiments {
         sc.stop()
 */
 
-        
+
                 //NEW LINE OF CODE - JEN
                 // Run specified query and retrieve results
                 //val dfResults = rasqlContext.sql(query)
