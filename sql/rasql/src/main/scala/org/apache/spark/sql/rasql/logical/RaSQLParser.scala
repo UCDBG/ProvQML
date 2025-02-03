@@ -158,7 +158,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             (AS ~> expression).? ~
             (FROM   ~> recursive_relations) ~
             (WHERE  ~> expression).? ^^ {
-            case p ~ rr ~ c =>
+            case p ~ a ~ rr ~ c =>
                 val recRelation = rr._1
                 val rel = rr._2
 
@@ -191,7 +191,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             (AS ~> expression).? ~
             (FROM   ~> relations).? ~
             (WHERE  ~> expression).? ^^ {
-            case p ~ r ~ f =>
+            case p ~ a ~ r ~ f =>
                 val base = r.getOrElse(OneRowRelation)
                 val withFilter = f.map(Filter(_, base)).getOrElse(base)
 

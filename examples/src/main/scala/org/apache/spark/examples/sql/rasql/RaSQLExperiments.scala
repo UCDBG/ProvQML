@@ -246,10 +246,9 @@ object RaSQLExperiments {
         sc.stop()
 */
 
-
                 //NEW LINE OF CODE - JEN
                 // Run specified query and retrieve results
-                //val dfResults = rasqlContext.sql(query)
+                val dfResults = rasqlContext.sql(query)
 
                 // Get the column names
                 val headers = dfResults.schema.fieldNames.mkString("\t")
