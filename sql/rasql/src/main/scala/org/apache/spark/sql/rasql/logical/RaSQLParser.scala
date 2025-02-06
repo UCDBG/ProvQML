@@ -195,9 +195,27 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
                 val base = r.getOrElse(OneRowRelation)
                 val withFilter = f.map(Filter(_, base)).getOrElse(base)
 
-                // assign aliases to the projection, according to the target schema of the recursive CTE
-                val withProject = Project(p.zip(attributes).map{case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}, withFilter)
+                //Handle SELECT *
+                val expandedProjection = if (p.exists(_.toString == "*")) {
+                    attributes.map(attr => UnresolvedAttribute(attr.name)) //actual table column names from the schema.
+                } else {
+                    p //keep user selected columns in query
+                }
+
+                // Ensure projection order follows `SELECT` statement order
+                val orderedAttributes = expandedProjection.flatMap(expr => attributes.find(_.name == expr.toString)) //flat map removes None values if a column isn't found
+
+                // Assign correct column order based on `p`
+                val withProject = Project(
+                    orderedAttributes.map(attr => UnresolvedAlias(Alias(UnresolvedAttribute(attr.name), attr.name)())),
+                    withFilter
+                )
+
+
+                // assign aliases to the projection, according to the target schema of the recursive CTE - original
+                //val withProject = Project(p.zip(attributes).map{case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}, withFilter)
                 withProject
+
         }
 
     /**

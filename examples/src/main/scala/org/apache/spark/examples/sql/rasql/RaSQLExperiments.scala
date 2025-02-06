@@ -232,42 +232,34 @@ object RaSQLExperiments {
         //edgesDF.registerTempTable("trainv")
         //edgesDF.cache()
 
+        //rasqlContext.sql(query).collect() ORIGINAL
 
-/*
-        // run specified query
-        val results = rasqlContext.sql(query).collect()
-        log.info("Printing results: \n")
-        println(results.mkString("\n"))
+        //NEW LINE OF CODE - JEN
+        // Run specified query and retrieve results
+        val dfResults = rasqlContext.sql(query)
+
+      // Collect the results
+        val results = dfResults.collect()
+
+      // Get the column names
+      //val headers = dfResults.schema.fieldNames.mkString("\t") //this extract headers as defined from query structure and does not respect if the order is switched in select statement
+
+      // Get the correct column headers in the same order as data
+      val headers = dfResults.columns.mkString("\t")
+
+      // Print the headers followed by the results
+        log.info("Here are the results: \n")
+        println("Query Result:")
+        println(headers) // Print column headers
+        println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+
         log.info("Total: " + results.length + "\n")
 
         val endTime = Calendar.getInstance().getTimeInMillis
         log.info("Background Time: " + (endTime - startTime) / 1000.0 + "\n")
-
         sc.stop()
-*/
-
-                //NEW LINE OF CODE - JEN
-                // Run specified query and retrieve results
-                val dfResults = rasqlContext.sql(query)
-
-                // Get the column names
-                val headers = dfResults.schema.fieldNames.mkString("\t")
-
-                // Collect the results
-                val results = dfResults.collect()
-
-                // Print the headers followed by the results
-                log.info("Printing results: \n")
-                println(headers) // Print column headers
-                println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
-
-                log.info("Total: " + results.length + "\n")
-
-                val endTime = Calendar.getInstance().getTimeInMillis
-                log.info("Background Time: " + (endTime - startTime) / 1000.0 + "\n")
-                sc.stop()
 
 
     }
-}
+    }
 
