@@ -168,6 +168,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         val cachedRelation = CacheHint(rel)
         val joined  = Join(cachedRelation, recRelation, Inner, c)
 
+        // - Original implementation
         // assign aliases to the projection, according to the target schema of the recursive CTE
         val uaAggregationKey = UnresolvedAlias(Alias(p.head, aggregationKey.name)())
         val toProject =
@@ -183,6 +184,9 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           }
 
         Project(toProject, joined)
+
+        // ALIAS IMPLEMENTATION for recursive_select (WIP)
+
     }
 
   /**
@@ -198,46 +202,55 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         val base = r.getOrElse(OneRowRelation)
         val withFilter = f.map(Filter(_, base)).getOrElse(base)
 
-        // (A) Start by creating an aliasList with size equal to the number of projections p, filled with None.
+        //ALIAS IMPLEMENTATION --New!
+        // (A) Create an aliasList with size equal to the number of projections p, filled with None
         var aliasList: List[Option[String]] = List.fill(p.length)(None)
         println("Empty aliasList - " + aliasList)
+        //i.e returns List(None, None)
 
-        // (B) Build defaultList from provided aliases (if any) by extracting their names.
+        // (B) Build defaultList from provided aliases (if any) by extracting their names
         val defaultList: List[String] = a match
         {
           case Some(aliases) => aliases.map(extractAliasName)
           case None => Nil
+          //returns aliasname as string
+          //i.e. List(countX)
         }
 
-        // (C) Compute the positions in p where these aliases should be applied
-        def computeAliasPositions(total: Int, numAliases: Int): List[Int] = {
-          if (numAliases == 0) Nil
-          else if (numAliases == 1) List(total / 2)
-          else {
-            (0 until numAliases).map { i =>
-              // Evenly distribute the alias positions across 0 until total-1
-              math.round(i * (total - 1).toFloat / (numAliases - 1)).toInt
-            }.toList
+        // (C) Compute the positions in p where these aliases should be applied (need to be updated)
+        def computeAliasPositions(pLength: Int, aliasLength: Int): List[Int] = {
+          if (aliasLength == 0) Nil     //num of alias = 0
+          else if (aliasLength == 1)   //numAliases == 1
+            List(pLength / 2)         //returns List(1)
+          else {                      //This ia placehodler, would need to add the logic
+            Nil
           }
         }
+        //guide the placement of alias names for the attributes in the projection based on the computed positions
         val pIndex: List[Int] = a match {
           case Some(aliases) => computeAliasPositions(p.length, aliases.length)
           case None => Nil
         }
         println ("pIndex is - ", pIndex)
+        //returns i.e. (pIndex is - ,List(1))
 
 
-        // (C) Create newList: a list of tuples that takes aliases' name from defaultList and maps them to pIndex - (aliasName, index)
+        // (C) Create newList: a list of tuples that takes aliases' name from defaultList and maps them to Index from p - pIndex - (aliasName, index)
         val newList: List[(String, Int)] = defaultList.zip(pIndex)
         println("Computed alias mapping (alias:newIndex): " + newList)
-
+        //returns i.e List((countX,1))
 
         // (D) Update aliasList: for each (aliasName, index) pair, replace the None at that index with the actual aliasName retrieved from newList
-        newList.foreach { case (aliasName, idx) =>
-          aliasList = aliasList.updated(idx, Some(aliasName))
+        newList.foreach {
+          case (aliasName, idx) =>
+          aliasList = aliasList.updated(idx, Some(aliasName)) // returns a new list with the updated value
         }
+        //loops over newList
+        //extract each list tuple, for now we have, List((countX,1)) i.e aliasName =countX, index = 1
+        //creates a new list identical to aliasList and update the element at position idx with (element,position) from newList
 
         println("Final aliasList: " + aliasList)
+        //returns i.e. List(None, Some("countX")
 
 
         // Create projections with aliases or original attribute names

@@ -50,6 +50,8 @@ import org.apache.spark.sql.types._
  */
 abstract class Expression extends TreeNode[Expression] {
 
+
+
   /**
    * Returns true when an expression is a candidate for static evaluation before the query is
    * executed.
@@ -223,6 +225,8 @@ abstract class Expression extends TreeNode[Expression] {
   protected def toCommentSafeString: String = this.toString
     .replace("*/", "\\*\\/")
     .replace("\\u", "\\\\u")
+
+
 }
 
 
