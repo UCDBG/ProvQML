@@ -11,6 +11,7 @@ import org.apache.spark.sql.functions
 import org.apache.spark._
 
 
+
 object RaSQLExperiments {
 
     /**
@@ -247,8 +248,11 @@ object RaSQLExperiments {
       // Get the correct column headers in the same order as data
       val headers = dfResults.columns.mkString("\t")
 
+
+
+
       // Print the headers followed by the results
-        log.info("Here are the results: \n")
+        log.info("Here are the results, here: \n")
         println("Query Result:")
         println(headers) // Print column headers
         println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
