@@ -17,7 +17,7 @@ import scala.collection.mutable.ListBuffer
  *  RaSQL Parser
  *
  *  Parses recursive queries into a Spark Logical plans
- *
+ *  //Takes the query as a string and create the logical plan
  *  The input queries must look like
  *
  *        WITH recursive recursive_table_name ( fields, (mmin|msum|mcount) AS name) AS
@@ -215,18 +215,21 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           case None => Nil
           //returns aliasname as string
           //i.e. List(countX)
+          //can C below, creating the list as we progress
         }
 
-        // (C) Compute the positions in p where these aliases should be applied (need to be updated)
+        // (need to be updated to extractAliasPosition)
+        // (C) Compute the positions in p
         def computeAliasPositions(pLength: Int, aliasLength: Int): List[Int] = {
-          if (aliasLength == 0) Nil     //num of alias = 0
-          else if (aliasLength == 1)   //numAliases == 1
+          if (aliasLength == 0)
+            Nil     //num of alias = 0
+          else if (aliasLength == 1)   //one alias defined
             List(pLength / 2)         //returns List(1)
-          else {                      //This ia placehodler, would need to add the logic
+          else {                      //This is placeholder, would need to add the logic
             Nil
           }
         }
-        //guide the placement of alias names for the attributes in the projection based on the computed positions
+        //places alias names for the attributes in the projection based on the computed positions
         val pIndex: List[Int] = a match {
           case Some(aliases) => computeAliasPositions(p.length, aliases.length)
           case None => Nil
@@ -240,29 +243,30 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         println("Computed alias mapping (alias:newIndex): " + newList)
         //returns i.e List((countX,1))
 
+
         // (D) Update aliasList: for each (aliasName, index) pair, replace the None at that index with the actual aliasName retrieved from newList
+        //loops over newList
+        //extract each list tuple, for now we have, List((countX,1)) i.e aliasName =countX, index = 1
+        //creates a new list identical to aliasList and update the element at position idx with (element,position) from newList
         newList.foreach {
           case (aliasName, idx) =>
           aliasList = aliasList.updated(idx, Some(aliasName)) // returns a new list with the updated value
         }
-        //loops over newList
-        //extract each list tuple, for now we have, List((countX,1)) i.e aliasName =countX, index = 1
-        //creates a new list identical to aliasList and update the element at position idx with (element,position) from newList
 
         println("Final aliasList: " + aliasList)
         //returns i.e. List(None, Some("countX")
 
 
+        //Investigate this part of the query to ensure the results obtained is correct
         // Create projections with aliases or original attribute names
         val withProject = Project(
-          p.zipWithIndex.map { case (expr, idx) =>
+          p.zipWithIndex.map {
+            case (expr, idx) =>
             aliasList(idx) match {
               case Some(alias) =>
-                // Apply alias if present
-                UnresolvedAlias(Alias(expr, alias)())
+                UnresolvedAlias(Alias(expr, alias)())  // Apply alias if present
               case None =>
-                // Keep original attribute name if no alias
-                UnresolvedAlias(Alias(expr, attributes(idx).name)())
+                UnresolvedAlias(Alias(expr, attributes(idx).name)())  // Keep original attribute name if no alias
             }
           },
           withFilter

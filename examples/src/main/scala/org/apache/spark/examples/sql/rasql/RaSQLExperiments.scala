@@ -249,8 +249,6 @@ object RaSQLExperiments {
       val headers = dfResults.columns.mkString("\t")
 
 
-
-
       // Print the headers followed by the results
         log.info("Here are the results, here: \n")
         println("Query Result:")
