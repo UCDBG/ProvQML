@@ -155,10 +155,11 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   /**
    * Computing Recursive Select - the base relation (input table) joins with the recursive
    */
+
   lazy val recursive_select: Parser[Project] =
     SELECT ~> repsep(projection, ",") ~
       (AS ~> expression).? ~
-      (FROM   ~> recursive_relations) ~
+      (FROM   ~> recursive_relations | recursive_subquery) ~
       (WHERE  ~> expression).? ^^ {
       case p ~ a ~ rr ~ c =>
         val recRelation = rr._1
@@ -185,14 +186,71 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
         Project(toProject, joined)
 
-        // ALIAS IMPLEMENTATION for recursive_select (WIP)
+
 
     }
+
+  /*
+    // ALIAS IMPLEMENTATION for recursive_select (WIP)
+    lazy val recursive_select: Parser[Project] =
+    SELECT ~> repsep(projectionWithAlias, ",") ~
+      (FROM   ~> recursive_relations) ~
+      (WHERE  ~> expression).? ^^ {
+      case projList ~ rr ~ c =>
+        val recRelation = rr._1
+        val rel = rr._2
+
+        // the base table does not change during the iterations, so we instruct to cache it
+        val cachedRelation = CacheHint(rel)
+        val joined  = Join(cachedRelation, recRelation, Inner, c)
+
+        // Separate the projections and their optional aliases:
+        val p: List[Expression] = projList.map(_._1)
+        val aliasList: List[Option[String]] = projList.map { case (_, maybeAlias) =>
+          maybeAlias.map(extractAliasName)
+        }
+        println("AliasList: " + aliasList)
+
+        // Now, build the final projection list.
+        // The first projection is always the aggregation key.
+        val uaAggregationKey = UnresolvedAlias(
+          Alias(p.head, aliasList.head.getOrElse(aggregationKey.name))()
+        )
+
+        val toProject: Seq[UnresolvedAlias] =
+          if (partialPremF != null) {
+            // When partialPremF is defined, treat the last projection as the prem key.
+            val last = UnresolvedAlias(
+              Alias(p.last, aliasList.last.getOrElse(premKey.name))()
+            )
+            val restKeys = p.drop(1).dropRight(1)
+              .zip(restAttributes)
+              .zip(aliasList.drop(1).dropRight(1))
+              .map { case ((expr, ua), maybeAlias) =>
+                UnresolvedAlias(Alias(expr, maybeAlias.getOrElse(ua.name))())
+              }
+            uaAggregationKey +: restKeys :+ last
+          } else {
+            val restKeys = p.drop(1)
+              .zip(restAttributes)
+              .zip(aliasList.drop(1))
+              .map { case ((expr, ua), maybeAlias) =>
+                UnresolvedAlias(Alias(expr, maybeAlias.getOrElse(ua.name))())
+              }
+            uaAggregationKey +: restKeys
+          }
+
+        Project(toProject, joined)
+    }
+
+*/
+
+
 
   /**
    * Plain select query for defining the base of the recursion (i.e. the first view of the recursive table)
    */
-
+/*
   protected lazy val simple_select: Parser[Project] =
     SELECT ~> rep1sep(projection, ",") ~
       rep((AS ~> expression)).? ~  // Capture multiple aliases
@@ -275,6 +333,60 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         withProject
     }
 
+*/
+
+
+  // parser returns a tuple (projection, Option[alias])
+  //i.e returns 'n' 2 tuples
+  // (Expression(dst), None), (Expression(cnt), Some(Expression(countX)))
+  protected lazy val projectionWithAlias: Parser[(Expression, Option[Expression])] =
+  {
+  projection ~ opt(AS ~> expression) ^^ {
+    case expr ~ optionAlias => (expr, optionAlias)}
+  }
+
+  protected lazy val simple_select: Parser[Project] =
+    SELECT ~> rep1sep(projectionWithAlias, ",") ~
+      (FROM   ~> relations).? ~
+      (WHERE  ~> expression).? ^^ {
+      case projList ~ r ~ f =>
+        val base = r.getOrElse(OneRowRelation)
+        val withFilter = f.map(Filter(_, base)).getOrElse(base)   //if a WHERE clause exist
+
+        // (A) Build aliasList for each projectionWithALias:
+        val aliasList: List[Option[String]] =
+          projList.map {                                              //maps over the projection (tuple list)
+          case (_, optionAlias) => optionAlias.map(extractAliasName)  //_ means ignore the first part i.e the expr, focus on optionAlias, extract aliasName if provided
+        }
+        println("aliasList-: " + aliasList)
+        //i.e. aliasList-: List(None, Some(CountX))
+
+
+        // (B) Compute pIndex: indices where an alias exists.
+        val pIndex: List[Int] = projList.zipWithIndex.collect //zips projection with the index
+        {
+          case ((_, Some(_)), idx) => idx                     // selects only projections that have alias; get the index where the alias is defined
+        }
+        println("pIndex is - " + pIndex)
+        //for aliasList-: List(None, Some(CountX))
+            //  pIndex is - List(1)
+        //for aliasList: List(Some(DistanceX), None, Some(CountX))
+            //pIndex is - List(0,2)
+
+
+        // (C) Build the final projections using aliasList:
+        val finalProjections = projList.zipWithIndex.map { case ((expr, _), idx) =>
+          aliasList(idx) match {
+            case Some(alias) =>
+              // Apply alias if present
+              UnresolvedAlias(Alias(expr, alias)())
+            case None =>
+              // Fall back to the default name from your attributes array
+              UnresolvedAlias(Alias(expr, attributes(idx).name)())
+          }
+        }
+        Project(finalProjections, withFilter)
+    }
 
     def extractAliasName(expr: Expression): String = expr match {
       case UnresolvedAttribute(nameParts) => nameParts.mkString(".") // For aliases parsed as attributes
@@ -338,6 +450,29 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       case rr ~ rel =>
         val recursiveRelation = Subquery(rr.unquotedString, RecursiveRelation(rr, attributes))
         (recursiveRelation, rel)
+    }
+
+
+  lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =
+  // Parse a subquery enclosed in parentheses
+    ("(" ~> recursive_cte ~ (AS ~> ("(" ~> simple_select <~ ")")) ~
+      (FROM ~> ("(" ~> recursive_select <~ ")")) ~ simple_select <~ ")") ^^ {
+      case cteName ~ baseQuery ~ recursiveQuery ~ finalQuery =>
+        // Use recursive_cte to set up the CTE name and attributes.
+        // Set the recursive table name in your context.
+        rasqlContext.recursiveTable = cteName
+
+        // Build the recursive aggregate plan using the base and recursive queries.
+        val recAggPlan = RecursiveAggregate(cteName, baseQuery, recursiveQuery)
+
+        // Create a Subquery for the recursive relation.
+        val recursiveRelation = Subquery(cteName, recAggPlan)
+
+        // Wrap the final SELECT query with a WITH clause that binds the recursive relation.
+        val wrappedQuery = With(finalQuery, Map(cteName -> Subquery(cteName, recAggPlan)))
+
+        // Return a tuple with a Subquery named "RECURSIVE_SUBQUERY" and the wrapped plan.
+        (Subquery("RECURSIVE_SUBQUERY", wrappedQuery), wrappedQuery)
     }
 
   /** Regular SQL Parsers  */
