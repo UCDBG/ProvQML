@@ -227,6 +227,10 @@ object RaSQLExperiments {
         edgesDF.registerTempTable("edge")
         edgesDF.cache()
 
+        val tempTableDF = getGraphDFF(graphPath, partitions, rasqlContext, isSSSP)
+        print("tempTableDF", tempTableDF )
+        tempTableDF .registerTempTable("temptable")
+        tempTableDF .cache()
 
         //val edgesDF = getGraphDF(graphPath, partitions, rasqlContext)
         //print(edgesDF)
