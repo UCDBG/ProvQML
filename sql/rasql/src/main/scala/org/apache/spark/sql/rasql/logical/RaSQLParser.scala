@@ -10,10 +10,6 @@ import org.apache.spark.sql.catalyst.{AbstractSparkSQLParser, InternalRow, Table
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.sql.types._
 import org.apache.spark.sql.{AnalysisException, SQLContext}
-import org.apache.spark.sql.Dataset
-
-import scala.collection.mutable.ListBuffer
-
 
 /**
  *  RaSQL Parser
@@ -56,6 +52,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val FALSE: Keyword = Keyword("FALSE")
   val CAST: Keyword = Keyword("CAST")
 
+  //new
+  val OVER: Keyword = Keyword("OVER")
+  val PARTITION: Keyword = Keyword("PARTITION")
+
   val MMIN: Keyword = Keyword("mmin")
   val MMAX: Keyword = Keyword("mmax")
   val MSUM: Keyword = Keyword("msum")
@@ -87,6 +87,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       simple_select ^^{
       case t ~ base ~ recursive ~ s =>
 
+        println(s"Simple Select from rasql code header: $s")
         rasqlContext.recursiveTable = t
         if(partialPremF != null) {
 
@@ -128,11 +129,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         }
     }
 
+
   /**
    * Defining the Recursive CTE
    */
-
-
   lazy val recursive_cte : Parser[String] =
     (WITH ~> (RECURSIVE ~> ident)) ~ ("(" ~> rep1sep( premFunction|projection, ",") <~ ")")  ^^{
       case t ~ p =>
@@ -163,7 +163,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   lazy val recursive_select: Parser[Project] =
     SELECT ~> repsep(projection, ",") ~
       (AS ~> expression).? ~
-      (FROM   ~> (recursive_subquery | recursive_relations)) ~ //(FROM   ~> recursive_relations | sub_recursive_relations) subquery could be defined here
+      (FROM   ~> (recursive_subquery | recursive_relations)) ~
       (WHERE  ~> expression).? ^^ {
       case p ~ a ~ rr ~ c =>
         val recRelation = rr._1
@@ -173,7 +173,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         //val cachedRelation = CacheHint(rel)
         //val joined  = Join(cachedRelation, recRelation, Inner, c)
 
-        //removing cache relation for debugging recursive_subquery
+        //NEW
+        //removing cache relation for debugging recursive_subquery (with the cache relation the new subquery is throwing errors)
         // caching the base relation is basically to improve performance as it’s referenced multiple times (as in recursive queries).
         val joined  = Join(rel, recRelation, Inner, c)
 
@@ -196,21 +197,15 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
     }
 
 
-
-
-  /*
-  //original code for recursive relations
-   */
   /* Joining the Recursive Relation with the other relations
     * The Recursive Relation is always the first.*/
-  //...UNION (SELECT e.Dst, e.Cnt FROM --- (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) AS e)
   //...UNION (SELECT edge.Dst, cpaths.Cnt FROM --- cpaths, edge WHERE cpaths.Dst = edge.Src)
   lazy val recursive_relations: Parser[(Subquery, LogicalPlan)] =
   tableIdentifier ~ ("," ~> relation) ^^ {
     case rr ~ rel =>
       // Print each variable for debugging
       println(s"rr: $rr")
-      println(s"rel: $rel")
+      println(s"relation: $rel")
       val recursiveRelation = Subquery(rr.unquotedString, RecursiveRelation(rr, attributes))
       println(s"recursiveRelation: $recursiveRelation")
       println(s"LogicalPlan (rel): $rel")
@@ -218,89 +213,143 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   }
 
 
-/*
-lazy val relation: Parser[LogicalPlan] =
-    tableIdentifier ~ (opt(AS) ~> opt(ident)) ^^ {case tableIdent ~ alias => UnresolvedRelation(tableIdent, alias)}
-
-  lazy val tableIdentifier: Parser[TableIdentifier] =
-    (ident <~ ".").? ~ ident ^^ { case maybeDbName ~ tableName => TableIdentifier(tableName, maybeDbName) }
- */
-
-  //!WORKING - For subquery
+  //!WORKING - For subquery *using the extended version below
   //"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION (SELECT e.Dst, e.Cnt FROM e, (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src)) SELECT Dst, Cnt AS CountX FROM cpaths"
 
   //Project node is a subclass of UnaryNode, which in turn extends LogicalPlan, meaning Project is by extension, a LogicalPlan
   ////////case class Project(projectList: Seq[NamedExpression], child: LogicalPlan) extends UnaryNode
   ///////abstract class UnaryNode extends LogicalPlan
   //tableIdentifier Identifies a `table` in `database`
-  lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =
-  tableIdentifier ~ ("," ~> ("(" ~> recursive_select <~ ")")) ^^ {
-    case tableIdentifier ~ proj =>
-      // Print each value for debugging purposes
-      println(s"tableName: $tableIdentifier")
-      println(s"proj: $proj")
+  lazy val recursive_subquery_1st: Parser[(Subquery, LogicalPlan)] = {
+    //  tableIdentifier ~ ("," ~> ("(" ~> recursive_select <~ ")")) ^^ {
+    ("(" ~> recursive_select <~ ")") ~ tableIdentifier ^^ {
+      case proj ~ tableIdentifier =>
+        // Print each value for debugging purposes
+        println(s"tableName: $tableIdentifier")
+        println(s"project: $proj")
 
-      val subquery = Subquery(tableIdentifier.unquotedString, proj)
-      println(s"subquery: $subquery")
-
-      (subquery, proj)
+        val subquery = Subquery(tableIdentifier.unquotedString, proj)
+        println(s"subquery: $subquery")
+        (subquery, proj)
+    }
   }
 
 
-  //convert LogicalPlan to SQL string.
-  def planToSQL(plan: LogicalPlan): String = {
-    plan.toString
-  }
-  /*current subquery: (select Dst, Cnt from cpath, edge where Dst = Src)
-Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
+
+
+  // New query extension
+  /*"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION
+(SELECT g.Dst, g.Cnt FROM
+    (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src)
+   select Dst, Cnt from e
+   )g
+   )
+  SELECT Dst, Cnt AS CountX FROM cpaths"
+
+"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION
+(SELECT z.Dst, z.Cnt FROM
+
+(WITH e AS
+(SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src),
+f AS (SELECT Dst, Cnt from e),
+g AS (SELECT Dst, Cnt from f),
+h AS (SELECT Dst, Cnt from g)
+SELECT Dst, Cnt FROM h
+) z
+)
+SELECT Dst, Cnt AS CountX FROM cpaths"
 */
 
-//---WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) UNION...
-// Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
-  lazy val recursive_subquerry: Parser[(Subquery, LogicalPlan)] =
-    (("(" ~> recursive_select <~ ")") ~ (AS ~> ident)) ^^ {
-      case query ~ alias =>
-        println("Alias table name: " + alias)
-        // Use our helper to get a valid SQL string.
-        val sqlString: String = s"WITH RECURSIVE $alias (Dst, mmax AS Cnt) AS (${planToSQL(query)}) SELECT * FROM $alias"
-        println("Modified SQL for subquery: " + sqlString)
-        // Execute the SQL string to produce a DataFrame.
-        val df = rasqlContext.sql(sqlString) //BREAKING HERE,
-        // expecting query syntax to look exactly like the rasql structure, with UNION all the rest after UNION
-        println("df: " + df)
+//extended recursive_subquery - suited for ML regression query
+  lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =
+  ("(" ~> (
+    (WITH ~> tableIdentifier)
+      ~ (AS ~> ("(" ~> recursive_select <~ ")"))
+      ~ ("," ~> (tableIdentifier ~ (AS ~> ("(" ~> simple_select <~ ")"))))
+      ~ ("," ~> (tableIdentifier ~ (AS ~> ("(" ~> simple_select <~ ")"))))
+      ~ ("," ~> (tableIdentifier ~ (AS ~> ("(" ~> simple_select <~ ")"))))
+      ~ simple_select
+    ) <~ ")" )  ~ tableIdentifier ^^ {
+    case (((((innerId ~ recSelect) ~ (tableId1 ~ simpleSel1)) ~ (tableId2 ~ simpleSel2)) ~ (tableId3 ~ simpleSel3)) ~ simpleSelFinal) ~ outerId =>
 
-        // Register the DataFrame as a temporary table under the alias.
-        rasqlContext.registerDataFrameAsTable(df, alias)
-        // Create an UnresolvedRelation that references the registered table.
-        val sub: LogicalPlan = UnresolvedRelation(TableIdentifier(alias))
-        println("Subquery table data: " + sub)
-        // Return a tuple:
-        // - First element: a Subquery wrapping the original query with the alias.
-        // - Second element: the table reference.
-        (Subquery(alias, query), sub)
+      // Build the subquery
+      val subquery1: Subquery = Subquery(innerId.unquotedString, recSelect)
+      //println(s"subquery1: $subqueryE")
+
+      // rewritten select - resolves the UnresolvedRelation referencing 'e' with innerSubquery.
+      //unresolved references to the table alias (like "e"), those references are replaced by the innerSubquery
+      val rewrittenSimpleSel1: LogicalPlan = simpleSel1 transform {
+        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == innerId.unquotedString =>
+          subquery1
+      }
+
+      val subquery2: Subquery = Subquery(tableId1.unquotedString, rewrittenSimpleSel1)
+      val rewrittenSimpleSel2: LogicalPlan = simpleSel2 transform {
+        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId1.unquotedString =>
+          subquery2
+      }
+
+      val subquery3: Subquery = Subquery(tableId2.unquotedString, rewrittenSimpleSel2)
+      val rewrittenSimpleSel3: LogicalPlan = simpleSel3 transform {
+        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId2.unquotedString =>
+          subquery3
+      }
+
+      val subquery4: Subquery = Subquery(tableId3.unquotedString, rewrittenSimpleSel3)
+      val rewrittenSimpleSelFinal: LogicalPlan = simpleSelFinal transform {
+        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId3.unquotedString =>
+          subquery4
+      }
+
+      // Union the tables (logical plans)
+      val union1: LogicalPlan = Union(subquery4, rewrittenSimpleSel1)
+      val union2: LogicalPlan = Union(union1, rewrittenSimpleSel2)
+      val union3: LogicalPlan = Union(union2, rewrittenSimpleSel3)
+      val combinedPlan: LogicalPlan = Union(union3, rewrittenSimpleSelFinal)
+      println(s"combinedPlan: $combinedPlan")
+
+      // Wrap the overall union with the outer alias.
+      val outerSubquery: Subquery = Subquery(outerId.unquotedString, combinedPlan)
+      println(s"outerSubquery: $outerSubquery")
+
+      (outerSubquery, combinedPlan)
+  }
+
+
+//testing simple extended query - didnt use
+  lazy val recursive_subquery_main: Parser[(Subquery, LogicalPlan)] =
+    ("(" ~> ( (WITH ~> tableIdentifier) ~ (AS ~> ("(" ~> recursive_select <~ ")")) ~ simple_select ) <~ ")" )  ~ tableIdentifier ^^ {
+      case ((innerId ~ recSelect) ~ simpleSel) ~ outerId =>
+        println(s"Inner tableName: $innerId")
+        println(s"project recursive select: $recSelect")
+        println(s"simple select: $recSelect")
+        println(s"Outer tableName: $outerId")
+
+        val innerSubquery: Subquery = Subquery(innerId.unquotedString, recSelect)
+        println(s"innerSubquery: $innerSubquery")
+
+        // resolves the UnresolvedRelation referencing 'e' with innerSubquery.
+        //unresolved references to the table alias (like "e"), those references are replaced by the innerSubquery
+        val rewrittenSimpleSel: LogicalPlan = simpleSel transform {
+          case ur: UnresolvedRelation
+            if ur.tableIdentifier.unquotedString == innerId.unquotedString =>
+            innerSubquery
+        }
+        println(s"rewrittenSimpleSel: $rewrittenSimpleSel")
+
+        val combinedPlan: LogicalPlan = Union(innerSubquery, rewrittenSimpleSel)
+        println(s"combinedPlan: $combinedPlan")
+
+        // Wrap the union with the outer alias.
+        val outerSubquery: Subquery = Subquery(outerId.unquotedString, combinedPlan)
+        println(s"outerSubquery: $outerSubquery")
+
+        (outerSubquery, combinedPlan)
     }
 
 
 
-
-  /*
-      //original simple_select_implementation
-      protected lazy val simple_select: Parser[Project] =
-      SELECT ~> rep1sep(projection, ",") ~
-        //(AS ~> expression ).? ~
-        rep((AS ~> expression)).? ~  // Capture multiple aliases
-        (FROM   ~> relations).? ~
-        (WHERE  ~> expression).? ^^ {
-        case p ~ a ~ r ~ f =>
-          val base = r.getOrElse(OneRowRelation)
-          val withFilter = f.map(Filter(_, base)).getOrElse(base)
-          // assign aliases to the projection, according to the target schema of the recursive CTE
-          val withProject = Project(p.zip(attributes).map{case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}, withFilter) //original code
-          withProject
-      }
-  */
-
-  // WORKING simple_select with Alias implementation
+  // Alias implementation for simple_select - working
 // parser returns a tuple (projection, Option[alias])
   //i.e returns 'n' 2 tuples
   // (Expression(dst), None), (Expression(cnt), Some(Expression(countX)))
@@ -360,6 +409,40 @@ Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) sele
     }
 
 
+
+  //DIDNT USE
+  //convert LogicalPlan to SQL string.
+  def planToSQL(plan: LogicalPlan): String = {
+    plan.toString
+  }
+  /*current subquery: (select Dst, Cnt from cpath, edge where Dst = Src)
+Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
+*/
+
+  //---WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) UNION...
+  // Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
+  lazy val recursive_subquerry: Parser[(Subquery, LogicalPlan)] =
+  (("(" ~> recursive_select <~ ")") ~ (AS ~> ident)) ^^ {
+    case query ~ alias =>
+      println("Alias table name: " + alias)
+      // Use our helper to get a valid SQL string.
+      val sqlString: String = s"WITH RECURSIVE $alias (Dst, mmax AS Cnt) AS (${planToSQL(query)}) SELECT * FROM $alias"
+      println("Modified SQL for subquery: " + sqlString)
+      // Execute the SQL string to produce a DataFrame.
+      val df = rasqlContext.sql(sqlString) //BREAKING HERE,
+      // expecting query syntax to look exactly like the rasql structure, with UNION all the rest after UNION
+      println("df: " + df)
+
+      // Register the DataFrame as a temporary table under the alias.
+      rasqlContext.registerDataFrameAsTable(df, alias)
+      // Create an UnresolvedRelation that references the registered table.
+      val sub: LogicalPlan = UnresolvedRelation(TableIdentifier(alias))
+      println("Subquery table data: " + sub)
+      // Return a tuple:
+      // - First element: a Subquery wrapping the original query with the alias.
+      // - Second element: the table reference.
+      (Subquery(alias, query), sub)
+  }
 
 
 

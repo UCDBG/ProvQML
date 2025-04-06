@@ -25,7 +25,6 @@ object RaSQLExperiments {
      */
 
     //graph is your txt file i.e followers.txt, and gets renamed as edge (see line 25, 173)
-    //graph is your txt file i.e followers.txt, and gets renamed as edge (see line 25, 173)
     def getGraphDFF(filePath: String, numPartitions: Int, raSQLContext: RaSQLContext, addCost: Boolean = false): DataFrame = {
         val edgesRDD = raSQLContext.sparkContext.textFile(filePath)
           .filter(line => !line.trim.isEmpty && (line(0) != '%'))
@@ -73,7 +72,6 @@ object RaSQLExperiments {
 
 
     //TO TEST ALIAS AND WINDOW FUNCTION
-
     def getGraphDFTest(filePath: String, numPartitions: Int, raSQLContext: RaSQLContext): DataFrame = {
         // Read the CSV file directly into a DataFrame
         //or use org.apache.spark to test if this read would work
@@ -98,9 +96,6 @@ object RaSQLExperiments {
         df.repartition(numPartitions)
 
     }
-
-
-
 
 
 
