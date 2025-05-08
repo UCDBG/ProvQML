@@ -366,6 +366,12 @@
         <version>${project.version}</version>
         <scope>test</scope>
       </dependency>
+      <!-- New Spark Hive Dependency -->
+      <dependency>
+        <groupId>org.apache.spark</groupId>
+        <artifactId>spark-hive_2.10</artifactId>
+        <version>1.6.1</version>
+      </dependency>
       <dependency>
         <groupId>com.twitter</groupId>
         <artifactId>chill_${scala.binary.version}</artifactId>
@@ -2238,6 +2244,7 @@
           <artifactSet>
             <includes>
               <!-- At a minimum we must include this to force effective pom generation -->
+              <include>org.apache.spark:spark-hive_2.10</include> <!-- new -->
               <include>org.spark-project.spark:unused</include>
 
               <include>org.eclipse.jetty:jetty-io</include>

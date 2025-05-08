@@ -12,6 +12,8 @@ import org.apache.spark.sql.rasql.logical._
 import org.apache.spark.sql.types.StructType
 import org.apache.spark.sql.{DataFrame, SQLContext}
 import org.apache.spark.{HashPartitioner, Logging, SparkContext}
+import org.apache.spark.sql.hive.HiveContext
+import org.apache.spark.sql.catalyst.analysis.Analyzer
 
 
 /**
@@ -27,22 +29,30 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
                    @transient override val cacheManager: CacheManager,
                    @transient override val listener: SQLListener,
                    override val isRootContext: Boolean)
-    extends SQLContext(sparkContext, cacheManager, listener, isRootContext)
+    extends HiveContext(sparkContext)
         with Serializable
         with Logging {
 
-    self =>
-
-    def this(sparkContext: SparkContext) = { this(sparkContext, new CacheManager, SQLContext.createListenerAndUI(sparkContext), true)}
+    self => def this(sparkContext: SparkContext) = { this(sparkContext, new CacheManager, SQLContext.createListenerAndUI(sparkContext), true)}
 
     /** PARSER, ANALYZER, PLANNER */
     @transient
     protected[sql] override val sqlParser = new SparkSQLParser(RaSQLParser.parse)
 
-    @transient
-    override lazy val analyzer: Analyzer = new Analyzer(catalog, functionRegistry, conf) {}
 
-    override val planner: RaSQLPlanner = new RaSQLPlanner(this)
+    //Commenting out, to inherit HiveContext/Catalyst’s analyzer for window function
+   // @transient
+   // override lazy val analyzer: Analyzer = new Analyzer(catalog, functionRegistry, conf) {}
+
+
+    //override val planner: RaSQLPlanner = new RaSQLPlanner(this)
+    //requires planner to extend HiveStrategies.
+    //Problem because HiveStrategies is a private trait in the Hive folder and rasql folder is not in Hive Folder so cannot access HiveStrategies
+    //instead of overidding planner, add the rasqlplanner planning rules into the existing HiveContext planner
+    private val raSqlPlanner = new RaSQLPlanner(this)
+    experimental.extraStrategies = raSqlPlanner.strategies.toList ++ experimental.extraStrategies
+
+
 
     /** PARTITIONS ORIENTED */
     var partitions: Int = this.sparkContext.getConf.get("spark.default.parallelism").toInt

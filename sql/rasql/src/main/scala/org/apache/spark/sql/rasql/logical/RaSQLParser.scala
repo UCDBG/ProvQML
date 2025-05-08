@@ -2,14 +2,17 @@ package org.apache.spark.sql.rasql.logical
 
 import org.apache.spark.sql.catalyst.analysis.{UnresolvedAlias, UnresolvedAttribute, UnresolvedExtractValue, UnresolvedFunction, UnresolvedRelation, UnresolvedStar}
 import org.apache.spark.sql.catalyst.expressions.aggregate._
-import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, Not, Or, RLike, Remainder, SortDirection, SortOrder, Subtract, UnaryMinus, aggregate}
+import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, Cast, CurrentRow, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, Not, Or, RLike, Remainder, SortDirection, SortOrder, SpecifiedWindowFrame, Subtract, UnaryMinus, UnboundedPreceding, UnresolvedWindowExpression, UnresolvedWindowFunction, UnspecifiedFrame, ValuePreceding, WindowExpression, WindowFunction, WindowSpecDefinition, aggregate}
 import org.apache.spark.sql.catalyst.plans.Inner
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.util.DataTypeParser
 import org.apache.spark.sql.catalyst.{AbstractSparkSQLParser, InternalRow, TableIdentifier}
+import org.apache.spark.sql.hive._
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.sql.types._
-import org.apache.spark.sql.{AnalysisException, SQLContext}
+import org.apache.spark.sql.{AnalysisException, SQLContext} //new
+//import org.apache.spark.sql.catalyst.analysis.UnresolvedWindowExpression
+
 
 /**
  *  RaSQL Parser
@@ -50,11 +53,12 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val NULL: Keyword = Keyword("NULL")
   val TRUE: Keyword = Keyword("TRUE")
   val FALSE: Keyword = Keyword("FALSE")
-  val CAST: Keyword = Keyword("CAST")
 
   //new
   val OVER: Keyword = Keyword("OVER")
   val PARTITION: Keyword = Keyword("PARTITION")
+  val CAST: Keyword = Keyword("CAST")
+  val ROW_NUMBER: Keyword = Keyword("ROW_NUMBER")
 
   val MMIN: Keyword = Keyword("mmin")
   val MMAX: Keyword = Keyword("mmax")
@@ -213,7 +217,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   }
 
 
-  //!WORKING - For subquery *using the extended version below
+  //!WORKING - For subquery *using the extended version below (didnt use)
   //"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION (SELECT e.Dst, e.Cnt FROM e, (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src)) SELECT Dst, Cnt AS CountX FROM cpaths"
 
   //Project node is a subclass of UnaryNode, which in turn extends LogicalPlan, meaning Project is by extension, a LogicalPlan
@@ -347,9 +351,22 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
         (outerSubquery, combinedPlan)
     }
 
+  //initial simple select implementation
+  protected lazy val simple_select_initial: Parser[Project] =
+    SELECT ~> rep1sep(expression, ",") ~  //testing window function
+      (FROM   ~> relations).? ~
+      (WHERE  ~> expression).? ^^ {
+      case p ~ r ~ f =>
+        val base = r.getOrElse(OneRowRelation)
+        val withFilter = f.map(Filter(_, base)).getOrElse(base)
+
+        // assign aliases to the projection, according to the target schema of the recursive CTE
+        val withProject = Project(p.zip(attributes).map{case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}, withFilter)
+        withProject
+    }
 
 
-  // Alias implementation for simple_select - working
+  // Alias + Distinct + SortType implementation for simple_select  - working
 // parser returns a tuple (projection, Option[alias])
   //i.e returns 'n' 2 tuples
   // (Expression(dst), None), (Expression(cnt), Some(Expression(countX)))
@@ -360,35 +377,45 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
   }
 
   protected lazy val simple_select: Parser[Project] =
-    SELECT ~> rep1sep(projectionWithAlias, ",") ~
+    SELECT ~>
+      DISTINCT.? ~
+      rep1sep(projectionWithAlias, ",") ~
       (FROM   ~> relations).? ~
-      (WHERE  ~> expression).? ^^ {
-      case projList ~ r ~ f =>
-        val base = r.getOrElse(OneRowRelation)
+      (WHERE  ~> expression).? ~
+      sortType.? ^^ {
+      case distinctOpt ~ projList ~ r ~ f ~ orderOpt =>
+        val base         = r.getOrElse(OneRowRelation)
         val withFilter = f.map(Filter(_, base)).getOrElse(base)   //if a WHERE clause exist
 
-        // (A) Build aliasList for each projectionWithALias:
+        //(A) if Distinct keyword is used, wraps plan in a Distinct class, which will eliminate duplicate rows
+        val selectDistinct =
+        if (distinctOpt.isDefined)
+          Distinct(withFilter)
+        else withFilter
+
+        //(B) if Order By is used, return a new plan with Order By applied
+        val optClause = orderOpt.map(fn => fn(selectDistinct)).getOrElse(selectDistinct)
+
+        //(C) Build aliasList for each projectionWithALias:
         val aliasList: List[Option[String]] =
           projList.map {                                              //maps over the projection (tuple list)
-          case (_, optionAlias) => optionAlias.map(extractAliasName)  //_ means ignore the first part i.e the expr, focus on optionAlias, extract aliasName if provided
-        }
+            case (_, optionAlias) => optionAlias.map(extractAliasName)  //_ means ignore the first part i.e the expr, focus on optionAlias, extract aliasName if provided
+          }
         println("aliasList-: " + aliasList)
         //i.e. aliasList-: List(None, Some(CountX))
 
-
-        // (B) Compute pIndex: indices where an alias exists.
+        //(D) Compute pIndex: indices where an alias exists.
         val pIndex: List[Int] = projList.zipWithIndex.collect //zips projection with the index
         {
           case ((_, Some(_)), idx) => idx                     // selects only projections that have alias; get the index where the alias is defined
         }
         println("pIndex is - " + pIndex)
         //for aliasList-: List(None, Some(CountX))
-            //  pIndex is - List(1)
+        //  pIndex is - List(1)
         //for aliasList: List(Some(DistanceX), None, Some(CountX))
-            //pIndex is - List(0,2)
+        //pIndex is - List(0,2)
 
-
-        // (C) Build the final projections using aliasList:
+        //(E) Build the final projections using aliasList:
         val finalProjections = projList.zipWithIndex.map { case ((expr, _), idx) =>
           aliasList(idx) match {
             case Some(alias) =>
@@ -399,51 +426,15 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
               UnresolvedAlias(Alias(expr, attributes(idx).name)())
           }
         }
-        Project(finalProjections, withFilter)
+
+        Project(finalProjections, optClause)
     }
 
-    def extractAliasName(expr: Expression): String = expr match {
+  def extractAliasName(expr: Expression): String = expr match {
       case UnresolvedAttribute(nameParts) => nameParts.mkString(".") // For aliases parsed as attributes
       case Literal(name, _) if name.isInstanceOf[String] => name.asInstanceOf[String] // For string literals
       case other => other.toString.trim // Fallback: use the expression's string representation
     }
-
-
-
-  //DIDNT USE
-  //convert LogicalPlan to SQL string.
-  def planToSQL(plan: LogicalPlan): String = {
-    plan.toString
-  }
-  /*current subquery: (select Dst, Cnt from cpath, edge where Dst = Src)
-Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
-*/
-
-  //---WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) UNION...
-  // Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) select Dst, Cnt from sub1;
-  lazy val recursive_subquerry: Parser[(Subquery, LogicalPlan)] =
-  (("(" ~> recursive_select <~ ")") ~ (AS ~> ident)) ^^ {
-    case query ~ alias =>
-      println("Alias table name: " + alias)
-      // Use our helper to get a valid SQL string.
-      val sqlString: String = s"WITH RECURSIVE $alias (Dst, mmax AS Cnt) AS (${planToSQL(query)}) SELECT * FROM $alias"
-      println("Modified SQL for subquery: " + sqlString)
-      // Execute the SQL string to produce a DataFrame.
-      val df = rasqlContext.sql(sqlString) //BREAKING HERE,
-      // expecting query syntax to look exactly like the rasql structure, with UNION all the rest after UNION
-      println("df: " + df)
-
-      // Register the DataFrame as a temporary table under the alias.
-      rasqlContext.registerDataFrameAsTable(df, alias)
-      // Create an UnresolvedRelation that references the registered table.
-      val sub: LogicalPlan = UnresolvedRelation(TableIdentifier(alias))
-      println("Subquery table data: " + sub)
-      // Return a tuple:
-      // - First element: a Subquery wrapping the original query with the alias.
-      // - Second element: the table reference.
-      (Subquery(alias, query), sub)
-  }
-
 
 
 
@@ -585,16 +576,45 @@ Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) sele
       | attributeName ^^ UnresolvedAttribute.quoted
       )
 
-  protected lazy val function: Parser[Expression] =
-    ( ident <~ ("(" ~ "*" ~ ")") ^^ { case udfName =>
+
+
+  //New Window specification support (Partition By, Order By)
+  lazy val windowSpec: Parser[WindowSpecDefinition] =
+    "(" ~>
+      opt(PARTITION ~> BY ~> repsep(expression, ",")) ~
+      opt(ORDER ~ BY ~> ordering)  <~
+      ")" ^^ {
+      case partOpt ~ orderOpt  =>
+        WindowSpecDefinition(
+          partOpt.getOrElse(Nil), orderOpt.getOrElse(Nil), UnspecifiedFrame
+        )
+    }
+
+  protected lazy val function: Parser[Expression] = {
+    (ident <~ ("(" ~ "*" ~ ")") ^^ { case udfName =>
       if (lexical.normalizeKeyword(udfName) == "count") {
         AggregateExpression(Count(Literal(1)), mode = Complete, isDistinct = false)
       } else {
         throw new AnalysisException(s"invalid expression $udfName(*)")
       }
     }
-      | ident ~ ("(" ~> repsep(expression, ",")) <~ ")" ^^
-      { case udfName ~ exprs => UnresolvedFunction(udfName, exprs, isDistinct = false) }
+      //new support for CAST
+    | (CAST ~>
+      "(" ~> expression ~ ("AS" ~> dataType) <~ ")") ^^ {
+      case expr ~ targetType => Cast(expr, targetType)
+    }
+      | //New --- window‐function case: name(args...) OVER ( ... ) --
+      (ident ~ ("(" ~> repsep(expression, ",") <~ ")") ~ (OVER ~> windowSpec)) ^^ {
+        case funcName ~ args ~ spec =>
+          // wrap a normal UnresolvedFunction into a WindowExpression
+          WindowExpression(
+            UnresolvedWindowFunction(funcName, args),
+            spec
+          )
+      }
+
+      | ident ~ ("(" ~> repsep(expression, ",")) <~ ")" ^^ { case udfName ~ exprs => UnresolvedFunction(udfName, exprs, isDistinct = false) }
+
       | ident ~ ("(" ~ DISTINCT ~> repsep(expression, ",")) <~ ")" ^^ { case udfName ~ exprs =>
       lexical.normalizeKeyword(udfName) match {
         case "count" =>
@@ -603,6 +623,9 @@ Equivalent: with sub1 as (select Dst, Cnt from cpath, edge where Dst = Src) sele
       }
     }
       )
+  }
+
+
 
   lazy val dotExpressionHeader: Parser[Expression] = (ident <~ ".") ~ ident ~ rep("." ~> ident) ^^ { case i1 ~ i2 ~ rest => UnresolvedAttribute(Seq(i1, i2) ++ rest) }
 

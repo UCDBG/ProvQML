@@ -22,6 +22,7 @@ case class Analyzer(catalog: Catalog,
                     maxIterations: Int = 100) extends org.apache.spark.sql.catalyst.analysis.Analyzer(catalog, registry, conf, maxIterations) {
 
 
+    //Exists in analysis/Analyzer.scala file
     override lazy val batches: Seq[Batch] = Seq(
         Batch("Substitution", fixedPoint,
             CTESubstitution,
@@ -52,6 +53,8 @@ case class Analyzer(catalog: Catalog,
     /**
      * Replaces [[UnresolvedRelation]]s and RecursiveRelation with concrete relations from the catalog.
      */
+
+    //resolve relations exist as ResolveRelations, recursive relation is newly added for RaSQL
     object ResolveRelations2 extends Rule[LogicalPlan] {
         def getTable(u: UnresolvedRelation): LogicalPlan = {
             try {
@@ -62,6 +65,10 @@ case class Analyzer(catalog: Catalog,
             }
         }
 
+        //newly add by rasql, not in from analysis/Analyzer.scala
+        //also returns a returns a fully resolved LogicalPlan for a table like above, but without extra alias parameter
+        //can be ignored because UnresolvedRelation above and RecursiveRelation takes in same parameters and does same
+        //and RecursiveRelation is used majorly in RaSQLParser and RaSQLPlanner files
         def getTable(rr: RecursiveRelation): LogicalPlan = catalog.lookupRelation(rr.tableIdentifier)
 
         def apply(plan: LogicalPlan): LogicalPlan = plan resolveOperators {
@@ -74,6 +81,8 @@ case class Analyzer(catalog: Catalog,
                     case _: AnalysisException if u.tableIdentifier.database.isDefined =>
                         u
                 }
+            //newly add by rasql, not in from analysis/Analyzer.scala
+            //not used anywhere
             case rr : RecursiveRelation =>
                 try {
                         rr
@@ -84,6 +93,7 @@ case class Analyzer(catalog: Catalog,
 
         }
     }
+    //exists as ResolveAliases
     object ResolveAliases2 extends Rule[LogicalPlan] {
         private def assignAliases(exprs: Seq[NamedExpression]) = {
             val p = exprs.zipWithIndex.map {
@@ -122,7 +132,7 @@ case class Analyzer(catalog: Catalog,
         }
     }
 
-
+    //exists as CleanupAliases
 object CleanupAliases2 extends Rule[LogicalPlan] {
     private def trimAliases(e: Expression): Expression = {
         var stop = false
