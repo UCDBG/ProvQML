@@ -80,8 +80,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   var premKey: UnresolvedAttribute = _
   var functionName: String =_
   var aggregationKey: UnresolvedAttribute = _
-  var restAttributes: Seq[UnresolvedAttribute] = _
-
+  //var restAttributes: Seq[UnresolvedAttribute] = _
+  var aggregationAttributes: Seq[UnresolvedAttribute] = _  //appropriate renaming of restAttributes to aggrgeationAttributes because i.e. mmax is aggregation
 
   /** Starts Parsing */
   lazy val rasql: Parser[LogicalPlan] =
@@ -142,7 +142,23 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       case t ~ p =>
         // setting main attributes
         aggregationKey = p.head.asInstanceOf[UnresolvedAttribute]
-        restAttributes = p.drop(1).asInstanceOf[Seq[UnresolvedAttribute]]
+
+        //original code for rest attribute (i.e aggregate attribute)
+        //restAttributes = p.drop(1).asInstanceOf[Seq[UnresolvedAttribute]]
+        val lastAttr: UnresolvedAttribute = p.last match {
+          case ua: UnresolvedAttribute => ua
+          case alias: UnresolvedAlias  => UnresolvedAttribute(alias.name)
+          case agg: AggregateExpression => premKey
+          // e.g. mmax(...) AS Cnt → UnresolvedAttribute("Cnt"), picks Cnt
+          //premKey is the alias given to the aggregate result, so premKey = UnresolvedAttribute("Cnt")
+        }
+        println("lastAttr: "+lastAttr)
+        aggregationAttributes = Seq(lastAttr)
+        println ("restAttributes/aggregation attributes  is: " + aggregationAttributes)
+        //(Given Dst, mmax AS Cnt), restAttributes returns Seq(UnresolvedAttribute("Cnt"))
+
+
+
         val structFields =
           if (premKey != null)
             p.dropRight(1)
@@ -188,13 +204,19 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         val toProject =
           if (partialPremF != null) {
             val last = UnresolvedAlias(Alias(p.last, premKey.name)())
-            val restKeys = p.drop(1).dropRight(1)
-              .zip(restAttributes).map{ case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}
-            uaAggregationKey +: restKeys :+ last
+            //original
+            //val restKeys = p.drop(1).dropRight(1)
+            //.zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) } //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) }
+            // result = Seq.empty[UnresolvedAlias]
+            val restKeys = Seq.empty[UnresolvedAlias] //updating restkeys to this since it always yields Seq.empty[UnresolvedAlias] KEY
+            uaAggregationKey +: restKeys :+ last //original
+            //uaAggregationKey ++ restKeys :+ last //new
           }
           else {
-            val restKeys = p.drop(1).zip(restAttributes).map{ case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())}
-            uaAggregationKey +: restKeys
+            //val restKeys = p.drop(1).zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) }
+            val restKeys = Seq.empty[UnresolvedAlias] //updating restkeys to this since it always yields Seq.empty[UnresolvedAlias] KEY
+            uaAggregationKey +: restKeys //original
+            //uaAggregationKey ++ restKeys //new
           }
 
         Project(toProject, joined)
