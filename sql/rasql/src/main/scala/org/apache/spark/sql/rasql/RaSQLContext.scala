@@ -25,13 +25,14 @@ import org.apache.spark.sql.catalyst.analysis.Analyzer
  * @param listener      listener
  * @param isRootContext isRootContext
  */
+
 class RaSQLContext(@transient override val sparkContext: SparkContext,
                    @transient override val cacheManager: CacheManager,
                    @transient override val listener: SQLListener,
                    override val isRootContext: Boolean)
-    extends HiveContext(sparkContext)
-        with Serializable
-        with Logging {
+  extends HiveContext(sparkContext)
+    with Serializable
+    with Logging {
 
     self => def this(sparkContext: SparkContext) = { this(sparkContext, new CacheManager, SQLContext.createListenerAndUI(sparkContext), true)}
 
@@ -41,17 +42,18 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
 
 
     //Commenting out, to inherit HiveContext/Catalyst’s analyzer for window function
-   // @transient
-   // override lazy val analyzer: Analyzer = new Analyzer(catalog, functionRegistry, conf) {}
+    // @transient
+    //  override lazy val analyzer: Analyzer = new Analyzer(catalog, functionRegistry, conf) {}
 
 
     //override val planner: RaSQLPlanner = new RaSQLPlanner(this)
     //requires planner to extend HiveStrategies.
     //Problem because HiveStrategies is a private trait in the Hive folder and rasql folder is not in Hive Folder so cannot access HiveStrategies
     //instead of overidding planner, add the rasqlplanner planning rules into the existing HiveContext planner
+    @transient
     private val raSqlPlanner = new RaSQLPlanner(this)
     experimental.extraStrategies = raSqlPlanner.strategies.toList ++ experimental.extraStrategies
-
+    // sparks experimental.extraStrategies allows extra strategies to be injected into the query planner at runtime.
 
 
     /** PARTITIONS ORIENTED */
@@ -113,15 +115,19 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
     /**
      * Declaring monotonic Functions
      */
+    @transient
     val mmin: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MMin](name="mmin")
     functionRegistry.registerFunction("mmin", info = mmin._2._1, builder = mmin._2._2)
 
+    @transient
     val mmax: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MMax](name="mmax")
     functionRegistry.registerFunction("mmax", info = mmax._2._1, builder = mmax._2._2)
 
+    @transient
     val msum: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MSum](name="msum")
     functionRegistry.registerFunction("msum", info = msum._2._1, builder = msum._2._2)
 
+    @transient
     val mcount: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MCount](name="mcount")
     functionRegistry.registerFunction("mcount", info = mcount._2._1, builder = mcount._2._2)
 

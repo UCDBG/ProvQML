@@ -86,19 +86,19 @@
   </mailingLists>
 
   <modules>
-<!--    <module>tags</module>-->
+    <!--    <module>tags</module>-->
     <module>core</module>
-<!--    <module>bagel</module> &lt;!&ndash; Deprecated &ndash;&gt;-->
+    <!--    <module>bagel</module> &lt;!&ndash; Deprecated &ndash;&gt;-->
     <module>graphx</module>
     <module>mllib</module>
     <module>tools</module>
     <module>network/common</module>
     <module>network/shuffle</module>
-<!--    <module>streaming</module>-->
+    <!--    <module>streaming</module>-->
     <module>sql/catalyst</module>
     <module>sql/core</module>
     <module>sql/hive</module>
-<!--    <module>docker-integration-tests</module>-->
+    <!--    <module>docker-integration-tests</module>-->
     <module>unsafe</module>
     <module>datalog</module>
     <module>assembly</module>
@@ -315,6 +315,10 @@
         <enabled>false</enabled>
       </snapshots>
     </repository>
+    <repository> <!-- new - to execute csv files-->
+      <id>spark-packages</id>
+      <url>https://repos.spark-packages.org/</url>
+    </repository>
   </repositories>
   <pluginRepositories>
     <pluginRepository>
@@ -337,6 +341,11 @@
       <groupId>org.spark-project.spark</groupId>
       <artifactId>unused</artifactId>
       <version>1.0.0</version>
+    </dependency>
+    <dependency> <!-- new - to execute csv files-->
+      <groupId>com.databricks</groupId>
+      <artifactId>spark-csv_2.10</artifactId>
+      <version>1.5.0</version>
     </dependency>
     <!--
          This is needed by the scalatest plugin, and so is declared here to be available in
@@ -1318,9 +1327,9 @@
       <dependency>
         <groupId>${hive.group}</groupId>
         <artifactId>hive-exec</artifactId>
-<!--
-        <classifier>core</classifier>
--->
+        <!--
+                <classifier>core</classifier>
+        -->
         <version>${hive.version}</version>
         <scope>${hive.deps.scope}</scope>
         <exclusions>
@@ -2147,7 +2156,7 @@
             <execution>
               <id>default-cli</id>
               <goals>
-                 <goal>build-classpath</goal>
+                <goal>build-classpath</goal>
               </goals>
               <configuration>
                 <!-- This includes dependencies with 'runtime' and 'compile' scopes;
@@ -2478,7 +2487,7 @@
 
     <profile>
       <id>hadoop-2.2</id>
-    <!-- SPARK-7249: Default hadoop profile. Uses global properties. -->
+      <!-- SPARK-7249: Default hadoop profile. Uses global properties. -->
     </profile>
 
     <profile>

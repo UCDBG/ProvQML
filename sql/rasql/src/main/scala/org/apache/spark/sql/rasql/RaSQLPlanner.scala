@@ -7,8 +7,7 @@ import org.apache.spark.sql.catalyst.plans.Inner
 import org.apache.spark.sql.catalyst.plans.logical.LogicalPlan
 import org.apache.spark.sql.execution.{Filter, SparkPlan, SparkPlanner, joins}
 import org.apache.spark.sql.rasql.logical.CacheHint
-//import org.apache.spark.sql.hive.
-//import org.apache.spark.sql.SparkSession
+
 
 /**
  * RaSQL Planner
