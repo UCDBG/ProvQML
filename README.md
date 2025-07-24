@@ -15,9 +15,11 @@ especially useful for machine learning algorithms, graph algorithms and data min
 The implementation is based on the Algorithm, described in the paper. Furthermore, it leverages the advantages of PreM aggregation functions in order to reduce the size of
 the intermediate data by applying the aggregation in a non-stratified way.
 
-This is a forked repository of BigDatalog + a RaSQL extension. 
-BigDatalog is a very similar tool designed to execute Datalog queries over distributed datasets while RaSQL supports recursion in aggregation in a Spark distributed platform.
+This is a forked repository of RaSQL+ a mlSQLProv extension. 
+RaSQL supports recursion in aggregation in a Spark distributed platform which is a forked repository of BigDatalog, while mlSQLProv has configs to support machine learning queries
 
+## Set SPARK_HOME
+Ensure that SPARK_HOME is set to the path of the mlsqlprov directory.
 
  ## Build
 If building for the first time, run the code below to install the front-end compiler into the maven's local repository. This is required in order to build BigDatalog:
@@ -30,7 +32,6 @@ Next, build Spark with Hive Support (see ["Building Spark"](https://archive.apac
     
 
 ## Execution
-
 You can execute a machine learning algorithm using mlSQLProv by running
 
     $ bin/spark-submit --master < spark-master >  --class org.apache.spark.examples.sql.rasql.RaSQLExperiments  examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.2.0.jar  -g /path/to/graph  -q < query> 
@@ -42,16 +43,32 @@ In more details the available flags are the following:
 - -v V: to specify the id of the initial vertex (in case of SSSP, REACH, etc) (optional, default=1)
 - -q QUERY: to specify the input query, for instance  
 
-        -q "WITH recursive cpaths (Dst, sum() AS Cnt) AS (SELECT 1, 1) \
-            UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
-            WHERE cpaths.Dst = edge.Src) SELECT Dst, Cnt FROM cpaths"
-            
+              Sample Input Queries:
+              -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \
+                  UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
+                  WHERE cpaths.Dst = edge.Src) SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths" 
+
+
+            -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \ 
+                UNION (SELECT z.Dst, z.Cnt FROM \
+                (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src), \
+                f AS (SELECT Dst, Cnt from e), g AS (SELECT Dst, Cnt from f), \
+                h AS (SELECT Dst, Cnt from g) SELECT Dst, Cnt FROM h)\
+                z) \
+                SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths WHERE Dst > 1 ORDER BY Dst"
+    
+
+             -q  "WITH recursive cpaths (Dst, Dummy, mmax AS Cnt) AS (SELECT 1,1,1) \
+                  UNION (SELECT edge.Dst, edge.Dummy, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) \
+                  SELECT Dst AS DistanceX, Dummy AS DummyX, Cnt AS CountX FROM cpaths" 
+
+
+
     - Some pre-defined queries are 
-        
         - `-q CC`: for counting the connected components 
         - `-q SSSP`: for Single-Source Shortest Paths
         - `-q REACH`: for REACH
 
-Using the same flags you can execute the GraphX by running 
-    
+Using the same flags you can execute the GraphX by running
+
     $ bin/spark-submit --master < spark-master >  --class org.apache.spark.examples.sql.rasql.GraphXExperiments  examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.2.0.jar  -g /path/to/graph  -q < query> 
