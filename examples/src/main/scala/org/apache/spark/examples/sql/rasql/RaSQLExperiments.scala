@@ -2,6 +2,7 @@ package org.apache.spark.examples.sql.rasql
 
 
 import java.util.Calendar
+import java.io.File
 
 import org.apache.log4j.{Level, LogManager, Logger}
 import org.apache.spark.sql.DataFrame
@@ -32,6 +33,23 @@ object RaSQLExperiments extends Serializable {
         df
     }
 
+    // Create a File object and use the getName() method
+    def getFileName(path: String): String = {
+        // Get the full file name
+        val fileName = new File(path).getName
+
+        // TODO: Find the index of the last period
+        val lastDotIndex = fileName.lastIndexOf('.')
+
+        // Return the substring before the last dot if it exists.
+        if (lastDotIndex > 0) {
+            fileName.substring(0, lastDotIndex)
+        } else {
+            // If no dot is found, the file has no extension. Return the full name.
+            fileName
+        }
+    }
+
     def main(args: Array[String]): Unit = {
         // --- logging setup ---
         Logger.getLogger("org").setLevel(Level.INFO)
@@ -50,7 +68,7 @@ object RaSQLExperiments extends Serializable {
             case ("-v"|"--vertex")  :: v :: tail => nextOpt(map + ("vertex"-> v), tail)
             case _ :: tail                     => nextOpt(map, tail)
         }
-        val options       = nextOpt(Map(), args.toList)
+        val options    = nextOpt(Map(), args.toList)
         val graphPath  = options.getOrElse("graph", null)
         val partitions = options.getOrElse("parts", "12").toInt
         if (graphPath == null) {
@@ -124,7 +142,10 @@ object RaSQLExperiments extends Serializable {
 
         // --- load with CSV reader ---
         val edgesDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", true)
-        edgesDF.registerTempTable("edge")
+        val tableName = getFileName(graphPath)
+        println("Table Name: ", tableName)
+
+        edgesDF.registerTempTable(tableName)
         edgesDF.cache()
 
         // --- run SQL and inspect output ---

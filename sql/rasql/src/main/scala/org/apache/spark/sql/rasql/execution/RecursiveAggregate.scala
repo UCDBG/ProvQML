@@ -52,10 +52,20 @@ case class RecursiveAggregate(name : String, left : SparkPlan, right : SparkPlan
 
         val rowRDD: RDD[InternalRow] = left.execute()
 
+        println("Return the result of the base relation")
+        val allRowsArray: Array[InternalRow] = rowRDD.collect()
+        allRowsArray.foreach(row => println("br tuple: ", row.toString()))
+        println("Results of the base relation: ", left.asInstanceOf[SparkPlan].toString())
+//        println("Left RDD Lineage: ", rowRDD.toDebugString)
+        println("Base relation query schema: ", left.schema.treeString)
+
         all = SetRDD(rowRDD, premFunction).setName("all"+iteration)
         all.cache()
         delta = all
         val items = all.collect()
+
+        val allRowsArray2: Array[InternalRow] = items
+        allRowsArray2.foreach(row => println("Tuples in the base relation RDD: ", row.toString()))
 
         rasqlContext.setRecursiveRDD(rasqlContext.recursiveTable, rowRDD)
         doRecursion(items.length)
@@ -79,9 +89,23 @@ case class RecursiveAggregate(name : String, left : SparkPlan, right : SparkPlan
         while(newItems > 0){
             iteration += 1
 
+            println("Return the result of the recursive relation")
+            val rrowRDD: RDD[InternalRow] = right.execute()
+            val allRowsArray2: Array[InternalRow] = rrowRDD.collect()
+            allRowsArray2.foreach(row => println("rr tuple: ", row.toString()))
+            println("Results of the recursive relation: ", right.asInstanceOf[SparkPlan].toString())
+            println("Recursive relation query schema: ", right.schema.treeString)
+
+
             // calculate the new items
             val delta_ = SetRDD(right.execute(), premFunction).setName("delta_"+iteration)
             delta_.cache()
+
+            println("Return the result of the recursive relation RDD")
+            val allRowsArray: Array[InternalRow] = delta_.collect()
+            allRowsArray.foreach(row => println("rr tuple in RDD: ", row.toString()))
+            println("Results of the recursive relation from RDD: ", right.asInstanceOf[SparkPlan].toString())
+//            println("Delta RDD Lineage: ", delta_.toDebugString)
 
             // delta = all - new
             delta = all.diff(delta_).setName("delta"+iteration)

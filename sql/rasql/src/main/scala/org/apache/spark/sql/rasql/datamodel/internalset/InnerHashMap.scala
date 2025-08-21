@@ -15,7 +15,7 @@ import org.apache.spark.sql.rasql.{MCount, MMax, MMin, MSum, PreMapFunction}
 class InnerHashMap(prem: PreMapFunction) {
 
     // the core structure
-    var map: mutable.HashMap[Int, Int] = mutable.HashMap()
+    var map: mutable.HashMap[(Int, Int), Int] = mutable.HashMap()
 
     // applies the Pre-Map function
     def applyPreM(newValue: Int, value: Int): Int ={
@@ -46,7 +46,7 @@ class InnerHashMap(prem: PreMapFunction) {
     def ifNotExistsInsert(row: InternalRow, diffSet: InnerHashMap): Unit = {
         val key = getKey(row)
         val value = getValue(row)
-        if (! map.contains(key))
+        if (!map.contains(key))
             diffSet.insert(row)
         else if (shouldInsert(value, map(key)))
             diffSet.insert(row)
@@ -54,11 +54,19 @@ class InnerHashMap(prem: PreMapFunction) {
 
     def union(other: InnerHashMap): Unit = map ++= other.map
 
-    def getKey(row: InternalRow): Int = row.getInt(0)
+    def getKey(row: InternalRow): (Int, Int) = { (row.getInt(0), row.getInt(1)) }
 
-    def getValue(row: InternalRow): Int = if (row.numFields == 2)  row.getInt(1) else 0
+//    def getValue(row: InternalRow): Int = if (row.numFields == 2)  row.getInt(1) else 0
+    def getValue(row: InternalRow): Int = {
+        if (row.numFields > 0) {
+            val idx = row.numFields - 1
+            if (!row.isNullAt(idx)) row.getInt(idx) else 0
+        } else {
+            0
+        }
+    }
 
-    def iterator: Iterator[(Int, Int)] = map.iterator
+    def iterator: Iterator[((Int, Int), Int)] = map.iterator
 
     def size(): Int = map.size
 

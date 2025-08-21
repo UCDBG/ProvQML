@@ -15,11 +15,11 @@ import scala.collection.mutable.ListBuffer
  */
 class InnerIterator(map: InnerHashMap) extends Iterator[InternalRow]{
 
-    val rawIter: Iterator[(Int, Int)] = map.iterator
+    val rawIter: Iterator[((Int, Int), Int)] = map.iterator
     val uRow = new UnsafeRow()
     val bufferHolder = new BufferHolder()
     val rowWriter = new UnsafeRowWriter()
-    val numFields: Int =  2
+    val numFields: Int =  3
 
     override final def hasNext(): Boolean = {
         rawIter.hasNext
@@ -31,8 +31,12 @@ class InnerIterator(map: InnerHashMap) extends Iterator[InternalRow]{
         rowWriter.initialize(bufferHolder, numFields)
 
         val value = rawIter.next()
-        rowWriter.write(0, value._1)
-        rowWriter.write(1, value._2)
+        val k = value._1
+        val v = value._2
+
+        rowWriter.write(0, k._1)
+        rowWriter.write(1, k._2)
+        rowWriter.write(2, v)
         uRow.pointTo(bufferHolder.buffer, numFields, bufferHolder.totalSize())
         uRow
     }
