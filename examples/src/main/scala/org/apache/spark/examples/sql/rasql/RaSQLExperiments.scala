@@ -13,7 +13,12 @@ object RaSQLExperiments extends Serializable {
 
     /**
      * Loads a csv file, using the first row as header and inferring each column’s type.
-     */
+     * use -g for single file path
+     * -g /file path/file_name1.csv
+     *
+     * use -t for multiple input file paths
+     * -t file_name1=/file path/file_name1.csv -t file_name2 =/file path/file_name2.csv
+    */
     def loadDynamicCSVDF(
                           filePath: String,
                           numPartitions: Int,
@@ -58,29 +63,33 @@ object RaSQLExperiments extends Serializable {
         log.setLevel(Level.INFO)
 
         // --- parse input args ---
-        type OptMap = Map[String,String]
+        type OptMap = Map[String, List[String]]
         @scala.annotation.tailrec
         def nextOpt(map: OptMap, list: List[String]): OptMap = list match {
             case Nil => map
-            case ("-g"|"--graph")   :: v :: tail => nextOpt(map + ("graph" -> v), tail)
-            case ("-q"|"--query")   :: v :: tail => nextOpt(map + ("query" -> v), tail)
-            case ("-p"|"--parts")   :: v :: tail => nextOpt(map + ("parts" -> v), tail)
-            case ("-v"|"--vertex")  :: v :: tail => nextOpt(map + ("vertex"-> v), tail)
-            case _ :: tail                     => nextOpt(map, tail)
+            case ("-g" | "--graph")  :: v :: tail => nextOpt(map + ("graph"  -> (map.getOrElse("graph",  Nil) :+ v)), tail)
+            case ("-q" | "--query")  :: v :: tail => nextOpt(map + ("query"  -> (map.getOrElse("query",  Nil) :+ v)), tail)
+            case ("-p" | "--parts")  :: v :: tail => nextOpt(map + ("parts"  -> (map.getOrElse("parts",  Nil) :+ v)), tail)
+            case ("-v" | "--vertex") :: v :: tail => nextOpt(map + ("vertex" -> (map.getOrElse("vertex", Nil) :+ v)), tail)
+            case ("-t" | "--table")  :: v :: tail => //multiple input file
+                nextOpt(map + ("table"  -> (map.getOrElse("table",  Nil) :+ v)), tail)
+            case _ :: tail => nextOpt(map, tail)
         }
-        val options    = nextOpt(Map(), args.toList)
-        val graphPath  = options.getOrElse("graph", null)
-        val partitions = options.getOrElse("parts", "12").toInt
-        if (graphPath == null) {
-            log.error("Usage: -g <path> -q <query> [-p <partitions>]")
-            return
-        }
+        val options     = nextOpt(Map(), args.toList)
+        def first(key: String, default: String = null): String =
+            options.getOrElse(key, Nil).headOption.getOrElse(default)
+
+        val partitions  = first("parts", "12").toInt
+        val vertex      = first("vertex", "1")
+        val queryOpt    = first("query", null)
+        require(queryOpt != null, "No query specified. Use -q <query> or -q SSSP|REACH|CC")
+
 
         // --- build your recursive SQL query ---
-        val vertex = options.getOrElse("vertex","1")
+        //val vertex = options.getOrElse("vertex","1")
         var isSSSP = false
-        val query  = options.get("query") match {
-            case Some("SSSP") =>
+        val query: String = queryOpt match {
+            case "SSSP" =>
                 /***
                  * Single-Source Ghortest Path (SSSP):
                  *      Given a source vertex, find the shortest paths to all reachable vertices
@@ -95,7 +104,7 @@ object RaSQLExperiments extends Serializable {
                 isSSSP = false  //change true to false JEN
                 raw"""WITH recursive path(Dst, mmin AS Cost) AS (SELECT $vertex, 0) UNION (SELECT edge.Dst, path.Cost + edge.Cost FROM path, edge WHERE path.Dst = edge.Src) SELECT Dst, Cost FROM path"""
 
-            case Some("REACH") =>
+            case "REACH" =>
                 /** REACH
                  *      Find all reachable vertices from given source. Typically implements a DFS
                  *
@@ -108,7 +117,7 @@ object RaSQLExperiments extends Serializable {
                  **/
                 raw"""WITH recursive reach(Dst) AS (SELECT $vertex) UNION ( SELECT edge.Dst FROM reach, edge WHERE reach.Dst = edge.Src) SELECT Dst FROM reach"""
 
-            case Some("CC") =>
+            case "CC" =>
                 /**
                  * Connected Components
                  *      Connected Components compromises all the induced sub-graph in which any two vertices are
@@ -123,7 +132,7 @@ object RaSQLExperiments extends Serializable {
                  */
                 raw""" WITH recursive cc(Src, mmin AS CmpId) AS (SELECT Src, Src FROM edge) UNION (SELECT edge.Dst, cc.CmpId FROM cc, edge WHERE cc.Src = edge.Src) SELECT count(distinct cc.CmpId) FROM cc"""
 
-            case Some(q) => q /** Read query from input */
+            case other => other
 
             case _ =>
                 log.error("No query specified.")
@@ -140,13 +149,52 @@ object RaSQLExperiments extends Serializable {
         val rasqlContext = new RaSQLContext(sc)
         val startMs      = Calendar.getInstance().getTimeInMillis
 
+
+        // Parse -t multiple relation paths if any
+        val graphPaths: Seq[(String, String)] = options.getOrElse("table", Nil).map { nv =>
+            val i = nv.indexOf("=") //finds the position of the first
+            require(i > 0 && i < nv.length - 1, s"Invalid -t entry: '$nv' (expected name=path)") //validates
+            val name = nv.substring(0, i)  //everything before = is the relation name
+            val path = nv.substring(i + 1) //everything after  = is the path
+            require(name.matches("[A-Za-z_][A-Za-z0-9_]*"), s"Invalid table name '$name'")
+            name -> path
+        }
+
+        // Fallback to -g (single table 'edge') if no -t provided
+        val graphPath: String = first("graph", null)
+        if (graphPaths.isEmpty && graphPath == null) {
+            System.err.println("Usage: -g <path>  OR  one or more -t name=path  plus  -q <query>  [-p <partitions>] [-v <vertex>]")
+            System.exit(1)
+        }
+
+        // --- load CSV(s) ---
+        // If user supplies -t name=path, register each as its own table (name)
+        // Multiple named tables: each -t is one table
+        if (graphPaths.nonEmpty) {
+            graphPaths.foreach { case (name, path) =>
+                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
+                df.registerTempTable(name)
+                df.cache()
+                println(s"→ Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
+            }
+        } else {
+            // Single -g path and dynamic table naming, not 'edge'
+            require(graphPath != null && graphPath.trim.nonEmpty, "Empty -g path")
+            val tableName = getFileName(graphPath)
+            val tableDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
+            tableDF.registerTempTable(tableName)
+            tableDF.cache()
+            println(s"→ Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
+        }
+
+        /*
         // --- load with CSV reader ---
         val edgesDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", true)
         val tableName = getFileName(graphPath)
         println("Table Name: ", tableName)
-
         edgesDF.registerTempTable(tableName)
         edgesDF.cache()
+*/
 
         // --- run SQL and inspect output ---
         val dfResults = rasqlContext.sql(query)

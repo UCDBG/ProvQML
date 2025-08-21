@@ -36,9 +36,18 @@ You can execute a machine learning algorithm using mlSQLProv by running
 
     $ bin/spark-submit --master < spark-master >  --class org.apache.spark.examples.sql.rasql.RaSQLExperiments  examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.2.0.jar  -g /path/to/graph  -q < query> 
     
-In more details the available flags are the following:
+**In more details the available flags are the following:**
 
-- -g path/to/graph: specify the path to the input graph
+for multiple input file path
+- **-t filename1=path to file/filename1.csv -t filename2=path to file/filename2.csv** 
+  bin/spark-submit --master local --class org.apache.spark.examples.sql.rasql.RaSQLExperiments 
+- /Users/username/Documents/mlsqlprov-b/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar 
+- -t edge=/Users/username/Documents/mlsqlprov-b/graphx/data/edge.csv  -
+- t initial_data=/Users/nkechiakinwale/Documents/mlsqlprov-b/graphx/data/initial_data.csv 
+- -q  "WITH RECURSIVE cpaths (Dst, Dstt, mmax AS Cnt) AS (SELECT Dst, Dstt, Cnt FROM initial_data) UNION (SELECT edge.Dst, edge.Dstt, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) SELECT Dst, Dstt, Cnt FROM cpaths"
+
+
+- -g path/to/graph: single input file path
 - -p P: to re-partition your data (optional)
 - -v V: to specify the id of the initial vertex (in case of SSSP, REACH, etc) (optional, default=1)
 - -q QUERY: to specify the input query, for instance  
