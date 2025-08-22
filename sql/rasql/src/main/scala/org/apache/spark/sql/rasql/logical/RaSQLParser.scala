@@ -208,7 +208,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           if (premKey != null)
             p.dropRight(1)
               .map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))  :+
-              StructField(premKey.name, IntegerType, nullable = false)
+              StructField(premKey.name, DoubleType, nullable = false)
           else p.map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))
 
         // Initializing an empty RDD as the Recursive Table, in order the Analyzer to resolve its attributes
@@ -813,13 +813,14 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
 
   private def toDecimalOrDouble(value: String): Any = {
     val decimal = BigDecimal(value)
+    // TODO: Consider the input literal as Double due to the columns in Double data type of the base relation
     // follow the behavior in MS SQL Server
     // https://msdn.microsoft.com/en-us/library/ms179899.aspx
-    if (value.contains('E') || value.contains('e')) {
+//    if (value.contains('E') || value.contains('e')) {
       decimal.doubleValue()
-    } else {
-      decimal.underlying()
-    }
+//    } else {
+//      decimal.underlying()
+//    }
   }
 
 

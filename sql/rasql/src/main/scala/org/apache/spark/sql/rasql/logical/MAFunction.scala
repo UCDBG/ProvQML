@@ -18,7 +18,7 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
 
     override def nullable: Boolean = true
 
-    override def dataType: DataType = IntegerType
+    override def dataType: DataType = DoubleType
 
     override def inputTypes: Seq[AbstractDataType] = Seq(AnyDataType)
 
@@ -36,7 +36,6 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
 
     override lazy val evaluateExpression: AttributeReference = mmax
 }
-
 
 
 case class MMin(child: Expression) extends MonotonicAggregateFunction {
@@ -63,6 +62,7 @@ case class MMin(child: Expression) extends MonotonicAggregateFunction {
 
     override lazy val evaluateExpression: AttributeReference = mmin
 }
+
 
 case class MSum(child: Expression) extends MonotonicAggregateFunction {
 

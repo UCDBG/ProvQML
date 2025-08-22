@@ -4,6 +4,7 @@ import org.apache.spark.sql.catalyst.InternalRow
 
 import scala.collection.mutable
 import org.apache.spark.sql.rasql.{MCount, MMax, MMin, MSum, PreMapFunction}
+import org.apache.spark.sql.types._
 
 
 /**
@@ -15,10 +16,10 @@ import org.apache.spark.sql.rasql.{MCount, MMax, MMin, MSum, PreMapFunction}
 class InnerHashMap(prem: PreMapFunction) {
 
     // the core structure
-    var map: mutable.HashMap[(Int, Int), Int] = mutable.HashMap()
+    var map: mutable.HashMap[(Int, Int), Double] = mutable.HashMap()
 
     // applies the Pre-Map function
-    def applyPreM(newValue: Int, value: Int): Int ={
+    def applyPreM(newValue: Double, value: Double): Double ={
         prem match {
             case MMin => math.min(newValue, value)
             case MMax => math.max(newValue, value)
@@ -27,7 +28,7 @@ class InnerHashMap(prem: PreMapFunction) {
     }
 
     // if it holds then the new record must be inserted
-    def shouldInsert(newValue: Int, value: Int): Boolean =
+    def shouldInsert(newValue: Double, value: Double): Boolean =
         prem match {
             case MMin => newValue < value
             case MMax => newValue > value
@@ -57,16 +58,16 @@ class InnerHashMap(prem: PreMapFunction) {
     def getKey(row: InternalRow): (Int, Int) = { (row.getInt(0), row.getInt(1)) }
 
 //    def getValue(row: InternalRow): Int = if (row.numFields == 2)  row.getInt(1) else 0
-    def getValue(row: InternalRow): Int = {
+    def getValue(row: InternalRow): Double = {
         if (row.numFields > 0) {
             val idx = row.numFields - 1
-            if (!row.isNullAt(idx)) row.getInt(idx) else 0
+            if (!row.isNullAt(idx)) row.getDouble(idx) else 0
         } else {
             0
         }
     }
 
-    def iterator: Iterator[((Int, Int), Int)] = map.iterator
+    def iterator: Iterator[((Int, Int), Double)] = map.iterator
 
     def size(): Int = map.size
 

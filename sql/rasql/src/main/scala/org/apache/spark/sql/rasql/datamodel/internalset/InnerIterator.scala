@@ -3,6 +3,7 @@ package org.apache.spark.sql.rasql.datamodel.internalset
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.UnsafeRow
 import org.apache.spark.sql.catalyst.expressions.codegen.{BufferHolder, UnsafeRowWriter}
+import org.apache.spark.sql.types._
 
 import scala.collection.mutable
 import scala.collection.mutable.ListBuffer
@@ -15,7 +16,7 @@ import scala.collection.mutable.ListBuffer
  */
 class InnerIterator(map: InnerHashMap) extends Iterator[InternalRow]{
 
-    val rawIter: Iterator[((Int, Int), Int)] = map.iterator
+    val rawIter: Iterator[((Int, Int), Double)] = map.iterator
     val uRow = new UnsafeRow()
     val bufferHolder = new BufferHolder()
     val rowWriter = new UnsafeRowWriter()
