@@ -265,7 +265,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         //NEW
         //removing cache relation for debugging recursive_subquery (with the cache relation the new subquery is throwing errors)
         // caching the base relation is basically to improve performance as it’s referenced multiple times (as in recursive queries).
-        val joined  = Join(recRelation, rel, Inner, c)
+        val joined = rel match {
+          case _: Project => recRelation
+          case _ => Join(recRelation, rel, Inner, c)
+        }
 
         println ("Join condition : "+ c)
         println ("joined is: "+ joined)
@@ -402,77 +405,79 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
 
       // Build the subquery
       val subquery1: Subquery = Subquery(innerId.unquotedString, recSelect)
-      //println(s"subquery1: $subqueryE")
-
       // rewritten select - resolves the UnresolvedRelation referencing 'e' with innerSubquery.
       //unresolved references to the table alias (like "e"), those references are replaced by the innerSubquery
       val rewrittenSimpleSel1: LogicalPlan = simpleSel1 transform {
-        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == innerId.unquotedString =>
-          subquery1
+        case ur: UnresolvedRelation
+          if ur.tableIdentifier.unquotedString == innerId.unquotedString => subquery1
       }
+      println(s"subquery1: $rewrittenSimpleSel1")
 
       val subquery2: Subquery = Subquery(tableId1.unquotedString, rewrittenSimpleSel1)
       val rewrittenSimpleSel2: LogicalPlan = simpleSel2 transform {
-        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId1.unquotedString =>
-          subquery2
+        case ur: UnresolvedRelation
+          if ur.tableIdentifier.unquotedString == tableId1.unquotedString => subquery2
       }
+      println(s"subquery2: $rewrittenSimpleSel2")
 
       val subquery3: Subquery = Subquery(tableId2.unquotedString, rewrittenSimpleSel2)
       val rewrittenSimpleSel3: LogicalPlan = simpleSel3 transform {
-        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId2.unquotedString =>
-          subquery3
+        case ur: UnresolvedRelation
+          if ur.tableIdentifier.unquotedString == tableId2.unquotedString => subquery3
       }
+      println(s"subquery3: $rewrittenSimpleSel3")
 
       val subquery4: Subquery = Subquery(tableId3.unquotedString, rewrittenSimpleSel3)
       val rewrittenSimpleSelFinal: LogicalPlan = simpleSelFinal transform {
-        case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == tableId3.unquotedString =>
-          subquery4
+        case ur: UnresolvedRelation
+          if ur.tableIdentifier.unquotedString == tableId3.unquotedString => subquery4
       }
+      println(s"subquery4: $rewrittenSimpleSelFinal")
 
-      // Union the tables (logical plans)
-      val union1: LogicalPlan = Union(subquery4, rewrittenSimpleSel1)
-      val union2: LogicalPlan = Union(union1, rewrittenSimpleSel2)
-      val union3: LogicalPlan = Union(union2, rewrittenSimpleSel3)
-      val combinedPlan: LogicalPlan = Union(union3, rewrittenSimpleSelFinal)
-      println(s"combinedPlan: $combinedPlan")
+//      // Union the tables (logical plans)
+//      val union1: LogicalPlan = Union(subquery4, rewrittenSimpleSel1)
+//      val union2: LogicalPlan = Union(union1, rewrittenSimpleSel2)
+//      val union3: LogicalPlan = Union(union2, rewrittenSimpleSel3)
+//      val combinedPlan: LogicalPlan = Union(union3, rewrittenSimpleSelFinal)
+//      println(s"combinedPlan: $combinedPlan")
 
       // Wrap the overall union with the outer alias.
-      val outerSubquery: Subquery = Subquery(outerId.unquotedString, combinedPlan)
+      val outerSubquery: Subquery = Subquery(outerId.unquotedString, rewrittenSimpleSelFinal)
       println(s"outerSubquery: $outerSubquery")
 
-      (outerSubquery, combinedPlan)
+      (outerSubquery, rewrittenSimpleSelFinal)
   }
 
 
 //testing simple extended query - didnt use
-  lazy val recursive_subquery_main: Parser[(Subquery, LogicalPlan)] =
+  lazy val recursive_subquery_single: Parser[(Subquery, LogicalPlan)] =
     ("(" ~> ( (WITH ~> tableIdentifier) ~ (AS ~> ("(" ~> recursive_select <~ ")")) ~ simple_select ) <~ ")" )  ~ tableIdentifier ^^ {
       case ((innerId ~ recSelect) ~ simpleSel) ~ outerId =>
         println(s"Inner tableName: $innerId")
         println(s"project recursive select: $recSelect")
-        println(s"simple select: $recSelect")
+        println(s"simple select: $simpleSel")
         println(s"Outer tableName: $outerId")
 
-        val innerSubquery: Subquery = Subquery(innerId.unquotedString, recSelect)
-        println(s"innerSubquery: $innerSubquery")
+//        val innerSubquery: Subquery = Subquery(innerId.unquotedString, recSelect)
+//        println(s"innerSubquery: $innerSubquery")
 
         // resolves the UnresolvedRelation referencing 'e' with innerSubquery.
         //unresolved references to the table alias (like "e"), those references are replaced by the innerSubquery
         val rewrittenSimpleSel: LogicalPlan = simpleSel transform {
           case ur: UnresolvedRelation
-            if ur.tableIdentifier.unquotedString == innerId.unquotedString =>
-            innerSubquery
+            if ur.tableIdentifier.unquotedString == innerId.unquotedString => recSelect
         }
         println(s"rewrittenSimpleSel: $rewrittenSimpleSel")
 
-        val combinedPlan: LogicalPlan = Union(innerSubquery, rewrittenSimpleSel)
-        println(s"combinedPlan: $combinedPlan")
+//        val combinedPlan: LogicalPlan = Union(innerSubquery, rewrittenSimpleSel)
+//        println(s"combinedPlan: $combinedPlan")
 
         // Wrap the union with the outer alias.
-        val outerSubquery: Subquery = Subquery(outerId.unquotedString, combinedPlan)
+        val outerSubquery: Subquery = Subquery(outerId.unquotedString, rewrittenSimpleSel)
         println(s"outerSubquery: $outerSubquery")
 
-        (outerSubquery, combinedPlan)
+//        (outerSubquery, combinedPlan)
+        (outerSubquery, rewrittenSimpleSel)
     }
 
   //initial simple select implementation
