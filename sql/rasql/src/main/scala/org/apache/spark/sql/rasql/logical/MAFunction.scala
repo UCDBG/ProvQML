@@ -38,6 +38,33 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
 }
 
 
+//new
+case class MLatest(child: Expression) extends MonotonicAggregateFunction {
+
+    override def children: Seq[Expression] = child :: Nil
+
+    override def nullable: Boolean = true
+
+    override def dataType: DataType = child.dataType
+
+    override def inputTypes: Seq[AbstractDataType] = Seq(AnyDataType)
+
+    override def checkInputDataTypes(): TypeCheckResult = TypeCheckResult.TypeCheckSuccess // any type allowed, since we just overwrite
+
+    private lazy val mlatest = AttributeReference("mlatest", child.dataType)()
+
+    override lazy val aggBufferAttributes: Seq[AttributeReference] = mlatest :: Nil
+
+    override lazy val initialValues: Seq[Literal] = Seq(Literal.create(null, child.dataType))
+
+    override lazy val updateExpressions: Seq[Expression] = Seq(child)
+
+    override lazy val mergeExpressions: Seq[Expression] = Seq(mlatest.right)
+
+    override lazy val evaluateExpression: AttributeReference = mlatest
+}
+
+
 case class MMin(child: Expression) extends MonotonicAggregateFunction {
 
     override def children: Seq[Expression] = child :: Nil

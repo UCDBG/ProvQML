@@ -59,3 +59,4 @@ case object MMax extends PreMapFunction
 case object MMin extends PreMapFunction
 case object MSum extends PreMapFunction
 case object MCount extends PreMapFunction
+case object MLatest extends PreMapFunction //new

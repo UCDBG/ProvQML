@@ -110,6 +110,7 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
             case logical.MMin(_) => MMin
             case logical.MSum(_) => MSum
             case logical.MCount(_) => MCount
+            case logical.MLatest(_) => MLatest
         }
 
     /**
@@ -130,6 +131,11 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
     @transient
     val mcount: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MCount](name="mcount")
     functionRegistry.registerFunction("mcount", info = mcount._2._1, builder = mcount._2._2)
+
+    //new
+    @transient
+    val mlatest: (String, (ExpressionInfo, FunctionBuilder)) = FunctionRegistry.expression[MLatest](name="mlatest")
+    functionRegistry.registerFunction("mlatest", info = mlatest._2._1, builder = mlatest._2._2)
 
 }
 

@@ -64,6 +64,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val MMAX: Keyword = Keyword("mmax")
   val MSUM: Keyword = Keyword("msum")
   val MCOUNT: Keyword = Keyword("mcount")
+  val MLATEST: Keyword = Keyword("mlatest") //new
 
   protected val WITH: Keyword = Keyword("with")
   protected val RECURSIVE: Keyword = Keyword("recursive")
@@ -179,7 +180,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         aggregationKey = p.head.asInstanceOf[UnresolvedAttribute] //replaced with groupingKey
         println("Comparing result of aggregationKey and result of groupingKey")
 //        groupingKey = p.dropRight(1).map(_.asInstanceOf[UnresolvedAttribute])
-        groupingKey = p.dropRight(1).asInstanceOf[Seq[UnresolvedAttribute]]
+        //groupingKey = p.dropRight(1).asInstanceOf[Seq[UnresolvedAttribute]]
+        groupingKey = p.take(2).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve c,cf
         println("GroupingKey: "+ groupingKey)
 
 //        println(s"DEBUG: Non-PreM attributes: ${p.dropRight(1).map {
@@ -193,6 +195,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //        println("restAttributes:"+ restAttributes)
 //        //restAttributes: List((mmax('Cnt),mode=Partial,isDistinct=true))
 
+        //no update needed, value is not used beyond this code block - new
         val lastAttr: UnresolvedAttribute = p.last match {
           case ua: UnresolvedAttribute => ua
           case alias: UnresolvedAlias  => UnresolvedAttribute(alias.name)
@@ -204,18 +207,22 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         aggregationAttributes = Seq(lastAttr)
         println ("aggregation attributes (formally called rest attributes) is: " + aggregationAttributes)
 
-        val structFields =
+        val structFields = {
           if (premKey != null)
             p.dropRight(1)
               .map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))  :+
               StructField(premKey.name, DoubleType, nullable = false)
           else p.map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))
+        }
+        println("struct Fields is ", structFields)
 
         // Initializing an empty RDD as the Recursive Table, in order the Analyzer to resolve its attributes
         val schema = StructType(structFields)
         attributes = structFields.map(sf => AttributeReference(sf.name, sf.dataType, nullable = false)())
         val rrdd = rasqlContext.sparkContext.emptyRDD[InternalRow]
         val rdf = rasqlContext.internalCreateDataFrame(t, rrdd, schema).toDF(attributes.map(_.name):_*)
+        print("schema is ", schema)
+        print("rdf is ", rdf)
 
         rasqlContext.setRecursiveRDD(t, rrdd)
         rasqlContext.registerDataFrameAsTable(rdf, t)
@@ -576,7 +583,7 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
    * Parsing PreM Function declaration
    */
   lazy val premFunction: Parser[AggregateExpression] =
-    ( (MCOUNT| MMAX | MSUM | MMIN ) ~ (AS ~> expression)) ^^ { case premF ~ e =>
+    ( (MCOUNT| MMAX | MSUM | MMIN | MLATEST ) ~ (AS ~> expression)) ^^ { case premF ~ e =>
 
       println(s"=== AGGREGATE FUNCTION DEBUG ===")
       val normalizedFunction = lexical.normalizeKeyword(premF)
@@ -589,6 +596,7 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
         case "msum" => AggregateExpression(MSum(e), mode = Partial, isDistinct = true)
         case "mmin" => AggregateExpression(MMin(e), mode = Partial, isDistinct = true)
         case "mmax" => AggregateExpression(MMax(e), mode = Partial, isDistinct = true)
+        case "mlatest" => AggregateExpression(MLatest(e), mode = Partial, isDistinct = true) //new
         case _ => throw new AnalysisException(s"invalid expression $premF")
       }
 
@@ -598,6 +606,7 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
         case "msum" => AggregateExpression(MSum(e), mode = Complete, isDistinct = true)
         case "mmin" => AggregateExpression(MMin(e), mode = Complete, isDistinct = true)
         case "mmax" => AggregateExpression(MMax(e), mode = Complete, isDistinct = true)
+        case "mlatest" => AggregateExpression(MLatest(e), mode = Complete, isDistinct = true) //new
         case _ => throw new AnalysisException(s"invalid expression $premF")
       }
 
@@ -626,6 +635,7 @@ SELECT Dst, Cnt AS CountX FROM cpaths"
       case "msum" => MSum(e)
       case "mmin" => MMin(e)
       case "mmax" => MMax(e)
+      case "mlatest" => MLatest(e)
     }
   }
 
