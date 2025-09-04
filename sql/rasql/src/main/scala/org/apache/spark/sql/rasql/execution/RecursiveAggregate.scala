@@ -65,7 +65,7 @@ case class RecursiveAggregate(name : String, left : SparkPlan, right : SparkPlan
         val items = all.collect()
 
         val allRowsArray2: Array[InternalRow] = items
-        allRowsArray2.foreach(row => println("Tuples in the base relation RDD: ", row.toString()))
+            allRowsArray2.foreach(row => println("Tuples in the base relation RDD: ", row.toString()))
 
         rasqlContext.setRecursiveRDD(rasqlContext.recursiveTable, rowRDD)
         doRecursion(items.length)

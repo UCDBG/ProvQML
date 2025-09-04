@@ -90,50 +90,34 @@ object RaSQLExperiments extends Serializable {
         var isSSSP = false
         val query: String = queryOpt match {
             case "SSSP" =>
-                /***
-                 * Single-Source Ghortest Path (SSSP):
+                /*Single-Source Ghortest Path (SSSP):
                  *      Given a source vertex, find the shortest paths to all reachable vertices
-                 *
-                 *  Query:
-                 *      WITH recursive path(Dst, mmin AS Cost) AS
-                 *      | (SELECT 1, 0)
-                 *      | UNION
+                 *  Query: WITH recursive path(Dst, mmin AS Cost) AS
+                 *      | (SELECT 1, 0)  UNION
                  *      | (SELECT edge.Dst, path.Cost + edge.Cost FROM path, edge WHERE path.Dst = edge.Src)
-                 *      | SELECT Dst, Cost FROM path
-                 */
+                 *      | SELECT Dst, Cost FROM path  */
                 isSSSP = false  //change true to false JEN
                 raw"""WITH recursive path(Dst, mmin AS Cost) AS (SELECT $vertex, 0) UNION (SELECT edge.Dst, path.Cost + edge.Cost FROM path, edge WHERE path.Dst = edge.Src) SELECT Dst, Cost FROM path"""
 
             case "REACH" =>
-                /** REACH
-                 *      Find all reachable vertices from given source. Typically implements a DFS
-                 *
-                 *  Query:
-                 *       WITH recursive  $(Dst) AS
-                 *       | (SELECT $vertex)
-                 *       | UNION
+                /** REACH - Find all reachable vertices from given source. Typically implements a DFS
+                 *  Query: WITH recursive  $(Dst) AS
+                 *       | (SELECT $vertex) UNION
                  *       | (SELECT edge.Dst FROM reach, edge WHERE reach.Dst = edge.Src)
-                 *       | SELECT Dst FROM reach
-                 **/
+                 *       | SELECT Dst FROM reach  **/
                 raw"""WITH recursive reach(Dst) AS (SELECT $vertex) UNION ( SELECT edge.Dst FROM reach, edge WHERE reach.Dst = edge.Src) SELECT Dst FROM reach"""
 
             case "CC" =>
-                /**
-                 * Connected Components
+                /**Connected Components
                  *      Connected Components compromises all the induced sub-graph in which any two vertices are
                  *      connected to each other by paths. In our case, we consider the graphs to be directed.
-                 *
-                 * Query:
-                 *      WITH recursive cc(Src, mmin AS CmpId) AS
-                 *      | (SELECT Src, Src FROM edge)
-                 *      | UNION
+                 * Query: WITH recursive cc(Src, mmin AS CmpId) AS
+                 *      | (SELECT Src, Src FROM edge) UNION
                  *      | (SELECT edge.Dst, cc.CmpId FROM cc, edge WHERE cc.Src = edge.Src)
-                 *      | SELECT count(distinct cc.CmpId) FROM cc
-                 */
+                 *      | SELECT count(distinct cc.CmpId) FROM cc */
                 raw""" WITH recursive cc(Src, mmin AS CmpId) AS (SELECT Src, Src FROM edge) UNION (SELECT edge.Dst, cc.CmpId FROM cc, edge WHERE cc.Src = edge.Src) SELECT count(distinct cc.CmpId) FROM cc"""
 
             case other => other
-
             case _ =>
                 log.error("No query specified.")
                 return
@@ -187,14 +171,6 @@ object RaSQLExperiments extends Serializable {
             println(s"→ Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
         }
 
-        /*
-        // --- load with CSV reader ---
-        val edgesDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", true)
-        val tableName = getFileName(graphPath)
-        println("Table Name: ", tableName)
-        edgesDF.registerTempTable(tableName)
-        edgesDF.cache()
-*/
 
         // --- run SQL and inspect output ---
         val dfResults = rasqlContext.sql(query)

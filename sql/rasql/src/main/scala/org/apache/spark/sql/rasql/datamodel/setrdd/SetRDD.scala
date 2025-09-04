@@ -13,7 +13,7 @@ import scala.reflect.ClassTag
 
 
 /**
- * SetRDD, this structure is lended from BigDatalog
+ * SetRDD, this structure is lent from BigDatalog
  *
  * It's an RDD that its partitions consist of a Single HashMap (InnerHashMap), and it's used for
  * union and differentiation of co-partitioned Set RDDs

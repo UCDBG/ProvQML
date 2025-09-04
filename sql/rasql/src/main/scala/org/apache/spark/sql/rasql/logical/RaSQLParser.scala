@@ -86,6 +86,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
   var restAttributes: Seq[UnresolvedAttribute] = _
   var aggregationAttributes: Seq[UnresolvedAttribute] = _  //appropriate renaming of restAttributes to aggrgeationAttributes because i.e. mmax is aggregation
+  var aggregationAttributes2: Seq[AggregateExpression] = _
+
 
   /** Starts Parsing */
   lazy val rasql: Parser[LogicalPlan] =
@@ -99,43 +101,134 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         rasqlContext.recursiveTable = t
 
         if(partialPremF != null) {
-
           // partial aggregate the recursive query
-//          val aggrKeyUa = Seq(UnresolvedAttribute(aggregationKey.name))
-//          println("aggrKeyUa = Seq(UnresolvedAttribute(aggregationKey.name)): "+ aggrKeyUa)
-
-//          println("Comparing result of aggregationKey and result of groupingKey")
           val aggrKeyUa1 = groupingKey
           println("aggrKeyUa1 = groupingKey: "+ aggrKeyUa1)
-//          debugAggregation("RECURSIVE PARTIAL", aggrKeyUa1, Some(partialPremF))
 
           val recPartialArgr = UnresolvedAlias(Alias(partialPremF, premKey.name)())
+          println("recPartialArgr: "+recPartialArgr)
+          //recPartialArgr unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#74)
           val recPartialAggregate = Aggregate(aggrKeyUa1, aggrKeyUa1 :+ recPartialArgr, Subquery("RR", recursive))
           println("recPartialAggregate: "+ recPartialAggregate)
 
+
+          val recPartialAggr2 = aggregationAttributes2.map { agg =>
+            // Extract the field name from the aggregate expression
+            val fieldName = agg.aggregateFunction.children.collectFirst {
+              case ua: UnresolvedAttribute => ua.name}.getOrElse(agg.aggregateFunction.prettyName)
+            UnresolvedAlias(Alias(agg, fieldName)())
+          }
+          println("TEST recPartialAggr2: " + recPartialAggr2.mkString(", ")) //-- the correct # is obtained
+          //recPartialAggr2: unresolvedalias((mlatest('p),mode=Partial,isDistinct=true) AS p#75), unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#76)
+
+          val recPartialAggregate2 = Aggregate(aggrKeyUa1, aggrKeyUa1 ++ recPartialAggr2, Subquery("RR", recursive))
+          println("TEST recPartialAggregate2: "+ recPartialAggregate2)
+          /*
+         recPartialAggregate2:
+          'Aggregate ['Dst,'Dstt], ['Dst,'Dstt,unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#73),unresolvedalias((mlatest('p),mode=Partial,isDistinct=true) AS p#74)]
+
+          +- 'Subquery RR
+             +- 'Project [unresolvedalias('edge3.Dst AS Dst#64),
+             unresolvedalias('edge3.Dstt AS Dstt#65),
+             unresolvedalias('edge3.Max AS p#67), --- incorrect #
+             unresolvedalias(('cpaths.p + 0.01) AS p#66)]
+                +- 'Join Inner, Some((('cpaths.Dst = 'edge3.Src) && ('cpaths.p < 0.2)))
+                   :- Subquery cpaths
+                   :  +- RecursiveRelation `cpaths`, [Dst#48,Dstt#49,Max#50,p#51]
+                   +- 'UnresolvedRelation `edge3`, None
+
+           */
+
           // partial aggregate the base query
           val basePremKey = base.projectList.last
+          println("basePremKey: " + basePremKey)
+          //basePremKey: unresolvedalias('Max AS Max#63)
           val basePartialAgr = AggregateExpression(getFunction(basePremKey, functionName), mode = Partial, isDistinct = true)
+          println("basePartialAgr: " + basePartialAgr)
+
           val basePartialAgrAliased = UnresolvedAlias(Alias(basePartialAgr, premKey.name)())
-//          debugAggregation("BASE PARTIAL", aggrKeyUa1, Some(basePartialAgr))
+          println("basePartialAgrAliased: " + basePartialAgrAliased)
+          //basePartialAgrAliased: unresolvedalias((mlatest(unresolvedalias('p AS p#63)),mode=Partial,isDistinct=true) AS p#77)
           val basePartialAggregate = Aggregate(aggrKeyUa1, aggrKeyUa1 :+ basePartialAgrAliased, base)
           println("basePartialAggregate: "+ basePartialAggregate)
+
+          //Test Values
+          println("TEST VALUES NOW FOR PARTIAL AGGREGATE")
+          val basePremKey2 = base.projectList.takeRight(2)
+          println("basePremKey2: " + basePremKey2)
+          //return List(unresolvedalias('Max AS Max#62), unresolvedalias('p AS p#63)) //good
+
+          val basePartialAgrTemp = basePremKey2.map {
+            premKey => AggregateExpression(getFunction(premKey, functionName), mode = Partial, isDistinct = true)}
+          //println("basePartialAgrTemp: " + basePartialAgrTemp)
+          // basePartialAgrTemp: List((mlatest(unresolvedalias('Max AS Max#62)),mode=Partial,isDistinct=true), (mlatest(unresolvedalias('p AS p#63)),mode=Partial,isDistinct=true))
+
+          //ensure function name is correct
+          val expectedFunctions = aggregationAttributes2.map(_.aggregateFunction.getClass)
+          val basePartialAgr2 = basePartialAgrTemp.zip(expectedFunctions).map {
+            case (aggExpr, expectedFuncClass) =>
+              if (aggExpr.aggregateFunction.getClass != expectedFuncClass) {
+                // Function types don't match, need to create correct function
+                val correctFunc = expectedFuncClass.getConstructors.head.newInstance(aggExpr.aggregateFunction.children: _*).asInstanceOf[AggregateFunction]
+                AggregateExpression(correctFunc, mode = Partial, isDistinct = true)}
+              else {
+                aggExpr
+              }
+          }
+          println("basePartialAgr2: " + basePartialAgr2)
+          // basePartialAgr22: List((mmax(unresolvedalias('Max AS Max#62)),mode=Partial,isDistinct=true), (mlatest(unresolvedalias('p AS p#63)),mode=Partial,isDistinct=true))
+
+          println()
+          println("TO CHECK VALUES FROM HERE BELOW")
+          //expecting
+          //basePartialAgrAliased2: List(unresolvedalias((mmax(unresolvedalias('Max AS Max#62)),mode=Partial,isDistinct=true) AS Max#78),
+          // unresolvedalias((mlatest(unresolvedalias('p AS p#63)),mode=Partial,isDistinct=true) AS p#79)
+
+          val basePartialAgrAliased2 = basePartialAgr2.zip(basePremKey2).map {
+            case (aggExpr, premKey: UnresolvedAlias) =>
+              // Extract the alias name from the UnresolvedAlias
+              val aliasName = premKey.child match {
+                case alias: Alias => alias.name
+                case _ => premKey.toString.replaceAll(".*AS ([^#]+)#\\d+.*", "$1") // regex extraction - p#63 -> extracts p
+              }
+              UnresolvedAlias(Alias(aggExpr, aliasName)())
+            case (aggExpr, premKey) =>
+              UnresolvedAlias(Alias(aggExpr, premKey.toString)())
+          }
+          println("basePartialAgrAliased2: " + basePartialAgrAliased2)
+
+          val basePartialAggregate2 = Aggregate(aggrKeyUa1, aggrKeyUa1 ++ basePartialAgrAliased2, base)
+          println("basePartialAggregate2: "+ basePartialAggregate2)
+
 
           // Recursive Aggregation
           val ra = RecursiveAggregate(t, basePartialAggregate, recPartialAggregate)
           println(s"Created RecursiveAggregate: $ra")
+          val ra2 = RecursiveAggregate(t, basePartialAggregate2, recPartialAggregate2)
+          println(s"Created RecursiveAggregate 2: $ra2")
 
           // Final Aggregation (not partial) to the results after recursive aggregate
           val finalAggregation = UnresolvedAlias(Alias(finalPremF, premKey.name)())
-//          debugAggregation("FINAL", aggrKeyUa1, Some(finalPremF))
+          println("finalAggregation: " + finalAggregation)
+          val finalAggregation2 = aggregationAttributes2.map { agg =>
+            val fieldName = agg.aggregateFunction.children.collectFirst {
+              case ua: UnresolvedAttribute => ua.name}.getOrElse(agg.aggregateFunction.prettyName)
+            UnresolvedAlias(Alias(agg, fieldName)())
+          }
+          println("finalAggregation2: " + finalAggregation2)
+
 
           val raMA = Aggregate(aggrKeyUa1, aggrKeyUa1 :+ finalAggregation, Subquery(t + "_RA", ra))
           println("raMA: "+raMA)
+          val raMA2 = Aggregate(aggrKeyUa1, aggrKeyUa1 ++ finalAggregation2, Subquery(t + "_RA", ra2))
+          println("raMA 2: "+raMA2)
 
           // After initializing the Recursive CTE we apply the select query
           val w = With(s, Map(t -> Subquery(t, raMA)))
+          val w2 = With(s, Map(t -> Subquery(t, raMA2)))
 
-          w
+          //w
+          w2
         }
         else {
           // Similar but for cases we don't have a PreM (like in REACH)
@@ -177,23 +270,30 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //          case other => s"Other(${other.getClass.getSimpleName}): ${other.toString}"
 //        }.mkString(", ")}")
 
-        aggregationKey = p.head.asInstanceOf[UnresolvedAttribute] //replaced with groupingKey
-        println("Comparing result of aggregationKey and result of groupingKey")
+        //aggregationKey = p.head.asInstanceOf[UnresolvedAttribute] //replaced with groupingKey
+        //println("Comparing result of aggregationKey and result of groupingKey")
 //        groupingKey = p.dropRight(1).map(_.asInstanceOf[UnresolvedAttribute])
         //groupingKey = p.dropRight(1).asInstanceOf[Seq[UnresolvedAttribute]]
-        groupingKey = p.take(2).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve c,cf
+        groupingKey = p.take(2).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve first 2 attributes
         println("GroupingKey: "+ groupingKey)
 
-//        println(s"DEBUG: Non-PreM attributes: ${p.dropRight(1).map {
-//          case ua: UnresolvedAttribute => ua.name
-//          case other => other.toString
-//        }.mkString(", ")}")
 
 //        //original code for rest attribute (i.e aggregate attribute)
 //        //restAttributes is even of less value/not contributing any value in the recursive_select code block
 //        restAttributes = p.drop(1).asInstanceOf[Seq[UnresolvedAttribute]]
 //        println("restAttributes:"+ restAttributes)
 //        //restAttributes: List((mmax('Cnt),mode=Partial,isDistinct=true))
+
+        //recPartialAggr2: unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#75)
+
+        //p is: List('Dst, 'Dstt, (mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
+        val aggExprs: Seq[AggregateExpression] = p.collect {
+          case agg: AggregateExpression => agg
+        }
+        aggregationAttributes2 = aggExprs
+        println("aggregationAttributes2 is " + aggregationAttributes2)
+        //aggregationAttributes2 is List((mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
+
 
         //no update needed, value is not used beyond this code block - new
         val lastAttr: UnresolvedAttribute = p.last match {
@@ -204,17 +304,47 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           //premKey is the alias given to the aggregate result, so premKey = UnresolvedAttribute("Cnt")
         }
         println("lastAttr: "+lastAttr)
+        //aggregationAttributes redundant, not used, might remove
         aggregationAttributes = Seq(lastAttr)
         println ("aggregation attributes (formally called rest attributes) is: " + aggregationAttributes)
+        //to delete this code block (value is not used beyond this code block)
 
-        val structFields = {
+        /* original
+        val structFields2 = {
           if (premKey != null)
             p.dropRight(1)
               .map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))  :+
               StructField(premKey.name, DoubleType, nullable = false)
           else p.map(ua => StructField(ua.asInstanceOf[UnresolvedAttribute].name, IntegerType, nullable = false))
         }
-        println("struct Fields is ", structFields)
+        println("struct Fields is ", structFields2)
+        */
+
+        //p is: List('Dst, 'Dstt, (mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
+        val structFields = {
+          val attributeFields = p.collect { case ua: UnresolvedAttribute => StructField(ua.name, IntegerType, nullable = false)}
+          val aggregateFields = p.collect {
+            case agg: AggregateExpression =>
+              // Extract the original column name from the aggregate
+              val premKeyName = agg.aggregateFunction.children.collectFirst {
+                case ua: UnresolvedAttribute => ua.name
+              }.getOrElse(agg.aggregateFunction.prettyName)
+              println("premKeyName: "+ premKeyName)
+
+              val functionName = agg.aggregateFunction.prettyName.toLowerCase
+              println("functionName: " + functionName)
+
+              val premKeyType = if (functionName == "mlatest") //configuring only mlatest as doubleType
+              {DoubleType} else {IntegerType}
+              //println("premKeyType: "+ premKeyType)
+
+              StructField(premKeyName, DoubleType, nullable = false)
+              //StructField(premKeyName, premKeyType, nullable = false)
+          }
+          attributeFields ++ aggregateFields
+        }
+        println("struct Fields2 is ", structFields)
+
 
         // Initializing an empty RDD as the Recursive Table, in order the Analyzer to resolve its attributes
         val schema = StructType(structFields)
@@ -241,9 +371,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //        } catch {
 //          case e: Exception => println(s"Error accessing table $t: ${e.getMessage}")
 //        }
-
         t
-
     }
 
   /* Computing Recursive Select - the base relation (input table) joins with the recursive
@@ -300,36 +428,82 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         //println("uaAggregationKey = UnresolvedAlias(Alias(p.head, aggregationKey.name)()): "+ uaAggregationKey)
         //(uaAggregationKey = UnresolvedAlias(Alias(p.head, aggregationKey.name)()): unresolvedalias('edge.Dst AS Dst#32))
 
-        val uaAggregationKey1: Seq[UnresolvedAlias] = p.dropRight(1).collect {
+        val uaGroupingKey: Seq[UnresolvedAlias] = p.take(2).collect{
           case ua: UnresolvedAttribute =>
             val parts     = ua.name.split("\\.")
             val simple    = parts.last // "Dst"
             val namedExpr = Alias(ua, simple)() //() calls Alias.apply and generates the exprId (#n)
             UnresolvedAlias(namedExpr)
         }
-        println("uaAggregationKey1 = " + uaAggregationKey1)
+        println("uaGroupingKey = " + uaGroupingKey)
+        //uaGroupingKey = List(unresolvedalias('edge3.Dst AS Dst#64), unresolvedalias('edge3.Dstt AS Dstt#65))
+
+        // edge3.Dst, edge3.Dstt, cpaths.p+1.0, cpaths.Max+1.0
+        // Extract the actual expression from UnresolvedAlias or Alias
+        def extractExpression(aliasExpr: Expression): Expression = aliasExpr match {
+          case UnresolvedAlias(alias: Alias) => alias.child
+          case alias: Alias => alias.child
+          case other => other
+        }
+
+        // Extract just the alias name, not the expression
+        def extractAliasName(aliasExpr: Expression): String = aliasExpr match {
+          case UnresolvedAlias(alias: Alias) => alias.name
+          case alias: Alias                  => alias.name
+          case _ =>
+            val exprString = aliasExpr.toString
+            val dotIndex   = exprString.indexOf(".") + 1
+            val spaceIndex = exprString.indexOf(" ", dotIndex) match {
+              case -1 => exprString.length
+              case i  => i
+            }
+            exprString.substring(dotIndex, spaceIndex)
+        }
 
         val toProject =
           if (partialPremF != null) {
-            val last = UnresolvedAlias(Alias(p.last, premKey.name)())
-            println("last value: "+ last)
+           val secondLastExpr = p(p.length - 2)
+            //secondLastExpr 'edge3.Max
+            val funcName1 = extractAliasName(secondLastExpr)
+            val premfunction1 = UnresolvedAlias(Alias(extractExpression(secondLastExpr), funcName1)())
+            //unresolvedalias('edge3.Max AS Max#68)
+
+            /*
+            val value = UnresolvedAlias(Alias(p.dropRight(1).last, premKey.name)()) //---incorrect
+            println("second Prem Function: "+ value)
+            //this is incorrect
+            //second Prem Function: unresolvedalias('edge3.Max AS p#67)
+            //this is where the problem is coming from
+          */
+
+            val lastExpr = p.last
+            //('cpaths.p + 0.01)
+            val funcName2 = extractAliasName(lastExpr)
+            val premfunction2 = UnresolvedAlias(Alias(extractExpression(lastExpr), funcName2)())
+            //unresolvedalias(('cpaths.p + 0.01) AS p#69)
+
+            /* works as well
+            val premfunction2 = UnresolvedAlias(Alias(p.last, premKey.name)())
+            println("premfunction2: "+ premfunction2)
+            //last Prem Function: unresolvedalias(('cpaths.p + 0.01) AS p#66)
+            */
+
+
             //original
 //            val restKeys = p.drop(1).dropRight(1).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) } //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())
             //result is = Seq.empty[UnresolvedAlias], so why not just assign this to restKeys
-            val restKeys = Seq.empty[UnresolvedAlias] //updating restkeys to this since it always yields Seq.empty[UnresolvedAlias] KEY
+            //val restKeys = Seq.empty[UnresolvedAlias] //updating restkeys to this since it always yields Seq.empty[UnresolvedAlias] KEY
             //uaAggregationKey +: restKeys :+ last //original
-            println(s"toProject - uaAggregationKey1 ++ restKeys :+ last is: ${uaAggregationKey1 ++ restKeys :+ last}")
+            //println(s"toProject - uaAggregationKey1 ++ restKeys :+ last is: ${uaGroupingKey :+ last}")
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#32), unresolvedalias('cpaths.Cnt AS Cnt#33))
             //(last value: ,unresolvedalias('cpaths.Cnt AS Cnt#38))
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#36), unresolvedalias('edge.Dummy AS Dummy#37), unresolvedalias('cpaths.Cnt AS Cnt#38))
-            uaAggregationKey1 ++ restKeys :+ last //new
 
+            uaGroupingKey :+ premfunction1 :+ premfunction2 //new
           }
+
           else {
-//            val restKeys = p.drop(1).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) }
-            val restKeys = Seq.empty[UnresolvedAlias] //updating restkeys to this since it always yields Seq.empty[UnresolvedAlias] KEY
-            //uaAggregationKey +: restKeys //original
-            uaAggregationKey1 ++ restKeys //new
+            uaGroupingKey
           }
 
         Project(toProject, joined)
@@ -356,9 +530,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   //"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION (SELECT e.Dst, e.Cnt FROM e, (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src)) SELECT Dst, Cnt AS CountX FROM cpaths"
 
   //Project node is a subclass of UnaryNode, which in turn extends LogicalPlan, meaning Project is by extension, a LogicalPlan
-  ////////case class Project(projectList: Seq[NamedExpression], child: LogicalPlan) extends UnaryNode
-  ///////abstract class UnaryNode extends LogicalPlan
-  //tableIdentifier Identifies a `table` in `database`
   lazy val recursive_subquery_1st: Parser[(Subquery, LogicalPlan)] = {
     //  tableIdentifier ~ ("," ~> ("(" ~> recursive_select <~ ")")) ^^ {
     ("(" ~> recursive_select <~ ")") ~ tableIdentifier ^^ {
@@ -374,29 +545,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   }
 
 
-
-  // New query extension
-  /*"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION
-(SELECT g.Dst, g.Cnt FROM
-    (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src)
-   select Dst, Cnt from e
-   )g
-   )
-  SELECT Dst, Cnt AS CountX FROM cpaths"
-
-"WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1)  UNION
-(SELECT z.Dst, z.Cnt FROM
-
-(WITH e AS
-(SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src),
-f AS (SELECT Dst, Cnt from e),
-g AS (SELECT Dst, Cnt from f),
-h AS (SELECT Dst, Cnt from g)
-SELECT Dst, Cnt FROM h
-) z
-)
-SELECT Dst, Cnt AS CountX FROM cpaths"
-*/
 
 //extended recursive_subquery - suited for ML regression query
   lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =

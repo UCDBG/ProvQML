@@ -18,7 +18,7 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
 
     override def nullable: Boolean = true
 
-    override def dataType: DataType = DoubleType
+    override def dataType: DataType = child.dataType
 
     override def inputTypes: Seq[AbstractDataType] = Seq(AnyDataType)
 
@@ -57,11 +57,18 @@ case class MLatest(child: Expression) extends MonotonicAggregateFunction {
 
     override lazy val initialValues: Seq[Literal] = Seq(Literal.create(null, child.dataType))
 
-    override lazy val updateExpressions: Seq[Expression] = Seq(child)
+   // override lazy val updateExpressions: Seq[Expression] = Seq(child) -- Always overwrites with the new child value
+    //override lazy val mergeExpressions: Seq[Expression] = Seq(mlatest.right)
 
-    override lazy val mergeExpressions: Seq[Expression] = Seq(mlatest.right)
+    override lazy val updateExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest, child)))
+    // Preserves existing mlatest value if present, otherwise uses child
+    //return the first non-null value
+
+    override lazy val mergeExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest.left, mlatest.right)))
+    //prefer the left (original) values instead of always taking the right side
 
     override lazy val evaluateExpression: AttributeReference = mlatest
+
 }
 
 
@@ -71,7 +78,7 @@ case class MMin(child: Expression) extends MonotonicAggregateFunction {
 
     override def nullable: Boolean = true
 
-    override def dataType: DataType = IntegerType
+    override def dataType: DataType = child.dataType
 
     override def inputTypes: Seq[AbstractDataType] = Seq(AnyDataType)
 
@@ -97,7 +104,7 @@ case class MSum(child: Expression) extends MonotonicAggregateFunction {
 
     override def nullable: Boolean = true
 
-    override def dataType: DataType = IntegerType
+    override def dataType: DataType = child.dataType
 
     override def inputTypes: Seq[AbstractDataType] = Seq(AnyDataType)
 
@@ -129,7 +136,7 @@ case class MCount(child: Expression) extends MonotonicAggregateFunction {
 
     override def nullable: Boolean = false
 
-    override def dataType: DataType = LongType
+    override def dataType: DataType = child.dataType
 
     override def inputTypes: Seq[AbstractDataType] = Seq.fill(children.size)(AnyDataType)
 

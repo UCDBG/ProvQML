@@ -7,7 +7,7 @@ import org.apache.spark.sql.rasql.datamodel.internalset.{InnerHashMap, InnerIter
 import scala.reflect.ClassTag
 
 /**
- * The structure of the partirion of the SetRDD
+ * The structure of the partition of the SetRDD
  * Works as a higher level wrapper for the InnerHashMap
  *
  * @param map the core InnerHashMap

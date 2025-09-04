@@ -103,7 +103,7 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
      * Stores the Pre-Map Function
      * RaSQL Context instructs inner structures for which function to apply
      */
-    var preMapF: PreMapFunction = MMin
+    var preMapF: PreMapFunction = MMax
     def setPremF(f: AggregateFunction): Unit =
         preMapF = f match {
             case logical.MMax(_) => MMax
