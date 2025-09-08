@@ -88,7 +88,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   var aggregationAttributes: Seq[UnresolvedAttribute] = _  //appropriate renaming of restAttributes to aggrgeationAttributes because i.e. mmax is aggregation
   var aggregationAttributes2: Seq[AggregateExpression] = _
 
-
   /** Starts Parsing */
   lazy val rasql: Parser[LogicalPlan] =
     recursive_cte ~
@@ -334,8 +333,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
               val functionName = agg.aggregateFunction.prettyName.toLowerCase
               println("functionName: " + functionName)
 
-              val premKeyType = if (functionName == "mlatest") //configuring only mlatest as doubleType
-              {DoubleType} else {IntegerType}
+//              val premKeyType = if (functionName == "mlatest") //configuring only mlatest as doubleType
+//              {DoubleType} else {IntegerType}
               //println("premKeyType: "+ premKeyType)
 
               StructField(premKeyName, DoubleType, nullable = false)
@@ -357,8 +356,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         rasqlContext.setRecursiveRDD(t, rrdd)
         rasqlContext.registerDataFrameAsTable(rdf, t)
 
-        println(s"=== SCHEMA DEBUG ===")
-        println(s"Schema: ${schema.treeString}")
+        println("=== SCHEMA DEBUG ===")
+        println("Schema: ${schema.treeString}")
         attributes.foreach { attr =>
           println(s"Attribute: ${attr.name} -> ${attr.dataType} (nullable: ${attr.nullable})")
         }
@@ -438,6 +437,18 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         println("uaGroupingKey = " + uaGroupingKey)
         //uaGroupingKey = List(unresolvedalias('edge3.Dst AS Dst#64), unresolvedalias('edge3.Dstt AS Dstt#65))
 
+        //
+        var restKeys: Seq[UnresolvedAlias] = Seq.empty
+        if (!rel.isInstanceOf[Project]) {
+          restKeys = p.drop(2).dropRight(2).collect{
+            case ua: UnresolvedAttribute =>
+              val parts     = ua.name.split("\\.")
+              val simple    = parts.last // "Dst"
+              val namedExpr = Alias(ua, simple)()
+              UnresolvedAlias(namedExpr)
+          }
+        }
+
         // edge3.Dst, edge3.Dstt, cpaths.p+1.0, cpaths.Max+1.0
         // Extract the actual expression from UnresolvedAlias or Alias
         def extractExpression(aliasExpr: Expression): Expression = aliasExpr match {
@@ -488,11 +499,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //last Prem Function: unresolvedalias(('cpaths.p + 0.01) AS p#66)
             */
 
-            val restKeys = p.drop(4).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) }
-            //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())
-            println("CHECK----------")
-            println ("restKeys: " + restKeys)
-
             //original
 //            val restKeys = p.drop(1).dropRight(1).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) } //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())
             //result is = Seq.empty[UnresolvedAlias], so why not just assign this to restKeys
@@ -502,13 +508,11 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#32), unresolvedalias('cpaths.Cnt AS Cnt#33))
             //(last value: ,unresolvedalias('cpaths.Cnt AS Cnt#38))
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#36), unresolvedalias('edge.Dummy AS Dummy#37), unresolvedalias('cpaths.Cnt AS Cnt#38))
-
-            uaGroupingKey :+ premfunction1 :+ premfunction2
-            //(uaGroupingKey :+ premfunction1 :+ premfunction2) ++ restKeys
+            uaGroupingKey ++ restKeys :+ premfunction1 :+ premfunction2 //new
           }
 
           else {
-            uaGroupingKey
+            uaGroupingKey ++ restKeys
           }
 
         Project(toProject, joined)
@@ -717,19 +721,31 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
               UnresolvedAlias(Alias(expr, alias)())
             case None =>
               // Fall back to the default name from your attributes array
-              UnresolvedAlias(Alias(expr, attributes(idx).name)())
+//              UnresolvedAlias(Alias(expr, attributes(idx).name)())
+
+//              println("attribute name: ", expr.toString)
+//              UnresolvedAlias(Alias(expr, expr.toString)())
+              val aliasName = getExpressionName(expr)
+              UnresolvedAlias(Alias(expr, aliasName)())
           }
         }
+        println("Final projection: " + finalProjections)
 
         Project(finalProjections, optClause)
     }
+
+
+  def getExpressionName(expr: Expression): String = expr match {
+    case a: Alias => a.name
+    case u: UnresolvedAttribute => u.name
+    case other => other.nodeName // Fallback for other expression types
+  }
 
   def extractAliasName(expr: Expression): String = expr match {
       case UnresolvedAttribute(nameParts) => nameParts.mkString(".") // For aliases parsed as attributes
       case Literal(name, _) if name.isInstanceOf[String] => name.asInstanceOf[String] // For string literals
       case other => other.toString.trim // Fallback: use the expression's string representation
     }
-
 
 
   /**
