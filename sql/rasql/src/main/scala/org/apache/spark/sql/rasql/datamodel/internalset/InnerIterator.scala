@@ -16,7 +16,7 @@ import scala.collection.mutable.ListBuffer
  */
 class InnerIterator(map: InnerHashMap) extends Iterator[InternalRow]{
 
-    val rawIter: Iterator[((Int, Int, Double), Double)] = map.iterator
+    val rawIter: Iterator[((Int, Int),(Double, Double))] = map.iterator
     val uRow = new UnsafeRow()
     val bufferHolder = new BufferHolder()
     val rowWriter = new UnsafeRowWriter()
@@ -37,15 +37,11 @@ class InnerIterator(map: InnerHashMap) extends Iterator[InternalRow]{
 
         rowWriter.write(0, k._1)
         rowWriter.write(1, k._2)
-        rowWriter.write(2, k._3)
-        rowWriter.write(3, v)
-        /*rowWriter.write(3, v match {
-            case i: Int => i
-            case l: Long => l
-            case d: Double => d
-            case f: Float => f})
+        rowWriter.write(2, v._1)
+        rowWriter.write(3, v._2)
+        //rowWriter.write(2, k._3)
+        //rowWriter.write(3, v)
 
-         */
         uRow.pointTo(bufferHolder.buffer, numFields, bufferHolder.totalSize())
         uRow
     }

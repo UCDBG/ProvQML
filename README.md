@@ -52,24 +52,33 @@ for multiple input file path
 - -v V: to specify the id of the initial vertex (in case of SSSP, REACH, etc) (optional, default=1)
 - -q QUERY: to specify the input query, for instance  
 
-              Sample Input Queries:
-              -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \
-                  UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
-                  WHERE cpaths.Dst = edge.Src) SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths" 
+              Sample Input Queries: 
+              -q "WITH recursive cpaths (Dst, Dstt, mlatest AS p, mmax AS Max) AS (SELECT Dst, Dstt, p, Max FROM initial_data2) \
+                  UNION (SELECT edge3.Dst, edge3.Dstt, cpaths.p+1, cpaths.Max+1 FROM cpaths, edge3 WHERE cpaths.Dst = edge3.Src AND cpaths.Max < 5) SELECT Dst, Dstt, p, Max FROM cpaths"
+
+              -q "WITH recursive cpaths (Dst, Dstt, mlatest AS p, mmax AS Max) AS (SELECT Dst, Dstt, p, Max FROM initial_data) \
+                  UNION (SELECT i.Dst, i.Dstt, i.p+1, i.Max+1 FROM (WITH trainv AS (SELECT edge.Dst, edge.Dstt, cpaths.p, cpaths.Max FROM cpaths, edge WHERE cpaths.Dst = edge.Src AND cpaths.Max < 5.0),\
+                  predictProv AS (SELECT trainv.Dst, trainv.Dstt, trainv.p, trainv.Max FROM trainv), gradientProv AS (SELECT predictProv.Dst, predictProv.Dstt, predictProv.p, predictProv.Max FROM predictProv),\
+                  gradient AS (SELECT Dst, Dstt, p, Max FROM gradientProv) SELECT Dst, Dstt, p, Max FROM gradient) i) \
+                  SELECT Dst, Dstt, p, Max FROM cpaths
+
+                -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \
+                    UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
+                    WHERE cpaths.Dst = edge.Src) SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths" 
 
 
-            -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \ 
-                UNION (SELECT z.Dst, z.Cnt FROM \
-                (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src), \
-                f AS (SELECT Dst, Cnt from e), g AS (SELECT Dst, Cnt from f), \
-                h AS (SELECT Dst, Cnt from g) SELECT Dst, Cnt FROM h)\
-                z) \
-                SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths WHERE Dst > 1 ORDER BY Dst"
+              -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \ 
+                  UNION (SELECT z.Dst, z.Cnt FROM \
+                  (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src), \
+                  f AS (SELECT Dst, Cnt from e), g AS (SELECT Dst, Cnt from f), \
+                  h AS (SELECT Dst, Cnt from g) SELECT Dst, Cnt FROM h)\
+                  z) \
+                  SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths WHERE Dst > 1 ORDER BY Dst"
     
 
-             -q  "WITH recursive cpaths (Dst, Dummy, mmax AS Cnt) AS (SELECT 1,1,1) \
-                  UNION (SELECT edge.Dst, edge.Dummy, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) \
-                  SELECT Dst AS DistanceX, Dummy AS DummyX, Cnt AS CountX FROM cpaths" 
+               -q  "WITH recursive cpaths (Dst, Dummy, mmax AS Cnt) AS (SELECT 1,1,1) \
+                    UNION (SELECT edge.Dst, edge.Dummy, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) \
+                    SELECT Dst AS DistanceX, Dummy AS DummyX, Cnt AS CountX FROM cpaths" 
 
 
 

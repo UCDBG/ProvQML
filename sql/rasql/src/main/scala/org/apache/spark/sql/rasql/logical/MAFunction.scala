@@ -3,8 +3,9 @@
 package org.apache.spark.sql.rasql.logical
 
 import org.apache.spark.sql.catalyst.analysis.TypeCheckResult
+import org.apache.spark.sql.catalyst.dsl.expressions.DslExpression
 import org.apache.spark.sql.catalyst.expressions.aggregate._
-import org.apache.spark.sql.catalyst.expressions.{Add, AttributeReference, Cast, Coalesce, Expression, Greatest, If, IsNull, Least, Literal, Or}
+import org.apache.spark.sql.catalyst.expressions.{Add, AttributeReference, CaseWhen, Cast, Coalesce, Expression, Greatest, If, IsNull, Least, Literal, Or}
 import org.apache.spark.sql.catalyst.util.TypeUtils
 import org.apache.spark.sql.types._
 
@@ -38,7 +39,7 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
 }
 
 
-//new
+//mlatest
 case class MLatest(child: Expression) extends MonotonicAggregateFunction {
 
     override def children: Seq[Expression] = child :: Nil
@@ -60,12 +61,20 @@ case class MLatest(child: Expression) extends MonotonicAggregateFunction {
    // override lazy val updateExpressions: Seq[Expression] = Seq(child) -- Always overwrites with the new child value
     //override lazy val mergeExpressions: Seq[Expression] = Seq(mlatest.right)
 
-    override lazy val updateExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest, child)))
+   // override lazy val updateExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest, child)))
     // Preserves existing mlatest value if present, otherwise uses child
     //return the first non-null value
+    override lazy val updateExpressions: Seq[Expression] = Seq(Coalesce(Seq(child, mlatest)))
+    // if new child is non-null → overwrite
+    // else → keep existing mlatest
 
-    override lazy val mergeExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest.left, mlatest.right)))
+   override lazy val mergeExpressions: Seq[Expression] = Seq(Coalesce(Seq(mlatest.left, mlatest.right)))
     //prefer the left (original) values instead of always taking the right side
+
+    /* On merge, prefer the right (newer) side if it is non-null
+    override lazy val mergeExpressions: Seq[Expression] =
+        Seq(Coalesce(Seq(mlatest.right, mlatest.left)))
+    // right = newer buffer, left = older buffer */
 
     override lazy val evaluateExpression: AttributeReference = mlatest
 

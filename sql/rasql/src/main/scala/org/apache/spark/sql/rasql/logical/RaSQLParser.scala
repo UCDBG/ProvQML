@@ -488,6 +488,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //last Prem Function: unresolvedalias(('cpaths.p + 0.01) AS p#66)
             */
 
+            val restKeys = p.drop(4).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) }
+            //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())
+            println("CHECK----------")
+            println ("restKeys: " + restKeys)
 
             //original
 //            val restKeys = p.drop(1).dropRight(1).zip(aggregationAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)()) } //yields Seq().zip(restAttributes).map { case (e, ua) => UnresolvedAlias(Alias(e, ua.name)())
@@ -499,7 +503,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //(last value: ,unresolvedalias('cpaths.Cnt AS Cnt#38))
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#36), unresolvedalias('edge.Dummy AS Dummy#37), unresolvedalias('cpaths.Cnt AS Cnt#38))
 
-            uaGroupingKey :+ premfunction1 :+ premfunction2 //new
+            uaGroupingKey :+ premfunction1 :+ premfunction2
+            //(uaGroupingKey :+ premfunction1 :+ premfunction2) ++ restKeys
           }
 
           else {
