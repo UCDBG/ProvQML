@@ -440,7 +440,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         //
         var restKeys: Seq[UnresolvedAlias] = Seq.empty
         if (!rel.isInstanceOf[Project]) {
-          restKeys = p.drop(2).dropRight(2).collect{
+          //restKeys = p.drop(2).dropRight(2).collect{
+          restKeys = p.drop(4).collect{
             case ua: UnresolvedAttribute =>
               val parts     = ua.name.split("\\.")
               val simple    = parts.last // "Dst"
@@ -473,10 +474,12 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
         val toProject =
           if (partialPremF != null) {
-           val secondLastExpr = p(p.length - 2)
+           //val secondLastExpr = p(p.length - 2)
             //secondLastExpr 'edge3.Max
-            val funcName1 = extractAliasName(secondLastExpr)
-            val premfunction1 = UnresolvedAlias(Alias(extractExpression(secondLastExpr), funcName1)())
+            val firstFunc = p(2) //3rd element in p
+            println("firstFunc: " + firstFunc)
+            val funcName1 = extractAliasName(firstFunc)
+            val premfunction1 = UnresolvedAlias(Alias(extractExpression(firstFunc), funcName1)())
             //unresolvedalias('edge3.Max AS Max#68)
 
             /*
@@ -487,10 +490,12 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //this is where the problem is coming from
           */
 
-            val lastExpr = p.last
+            //val lastExpr = p.last
             //('cpaths.p + 0.01)
-            val funcName2 = extractAliasName(lastExpr)
-            val premfunction2 = UnresolvedAlias(Alias(extractExpression(lastExpr), funcName2)())
+            val secondFunc = p(3) //4th element in p
+            println("secondFunc: " + secondFunc)
+            val funcName2 = extractAliasName(secondFunc)
+            val premfunction2 = UnresolvedAlias(Alias(extractExpression(secondFunc), funcName2)())
             //unresolvedalias(('cpaths.p + 0.01) AS p#69)
 
             /* works as well
@@ -508,7 +513,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#32), unresolvedalias('cpaths.Cnt AS Cnt#33))
             //(last value: ,unresolvedalias('cpaths.Cnt AS Cnt#38))
             //toProject - uaAggregationKey1 ++ restKeys :+ last is: List(unresolvedalias('edge.Dst AS Dst#36), unresolvedalias('edge.Dummy AS Dummy#37), unresolvedalias('cpaths.Cnt AS Cnt#38))
-            uaGroupingKey ++ restKeys :+ premfunction1 :+ premfunction2 //new
+            (uaGroupingKey :+ premfunction1 :+ premfunction2) ++ restKeys  //new
           }
 
           else {
@@ -734,7 +739,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         Project(finalProjections, optClause)
     }
 
-
+//new
   def getExpressionName(expr: Expression): String = expr match {
     case a: Alias => a.name
     case u: UnresolvedAttribute => u.name
