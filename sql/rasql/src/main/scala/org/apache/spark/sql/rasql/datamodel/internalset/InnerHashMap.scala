@@ -6,6 +6,7 @@ import scala.collection.mutable
 import org.apache.spark.sql.rasql.{MCount, MMax, MMin, MSum, MLatest, PreMapFunction}
 import org.apache.spark.sql.types._
 import scala.math.Numeric
+import java.io.Serializable
 
 
 /**
@@ -14,7 +15,7 @@ import scala.math.Numeric
  *
  * @param prem the Pre-Map Function
  */
-class InnerHashMap(prem: PreMapFunction) {
+class InnerHashMap(prem: PreMapFunction) extends Serializable {
 
     //// the core structure
     // key = (Dst, Dstt), value = (Max, p)
@@ -23,8 +24,8 @@ class InnerHashMap(prem: PreMapFunction) {
     // applies the Pre-Map function
     def applyPreM(newValue: (Double, Double), oldValue: (Double, Double)): (Double, Double) = {
         prem match {
-            case MMin   => if (newValue._1 < oldValue._1) newValue else oldValue
-            case MMax   => if (newValue._1 > oldValue._1) newValue else oldValue
+            case MMin   => if (newValue._2 < oldValue._2) newValue else oldValue
+            case MMax   => if (newValue._2 > oldValue._2) newValue else oldValue
             case MSum   => (oldValue._1 + newValue._1, oldValue._2 + newValue._2)
             case MCount => (oldValue._1 + 1, oldValue._2)
             case MLatest => newValue // always take latest
