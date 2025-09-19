@@ -321,7 +321,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
         //p is: List('Dst, 'Dstt, (mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
         val structFields = {
-          val attributeFields = p.collect { case ua: UnresolvedAttribute => StructField(ua.name, IntegerType, nullable = false)}
+          val attributeFields = p.collect { case ua: UnresolvedAttribute => StructField(ua.name, StringType, nullable = false)} //updated IntegerType to StringType
           val aggregateFields = p.collect {
             case agg: AggregateExpression =>
               // Extract the original column name from the aggregate
