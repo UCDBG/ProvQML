@@ -19,7 +19,7 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
 
     //// the core structure
     // key = (Dst, Dstt), value = (Max, p)
-    var map: mutable.HashMap[(Int, Int), (Double, Double)] = mutable.HashMap()
+    var map: mutable.HashMap[(String, String), (Double, Double)] = mutable.HashMap()
 
     // applies the Pre-Map function
     def applyPreM(newValue: (Double, Double), oldValue: (Double, Double)): (Double, Double) = {
@@ -76,12 +76,12 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
             diffSet.insert(row)
     }
 
-    def getKey(row: InternalRow): (Int, Int) =
-    { (row.getInt(0), row.getInt(1)) }
+   def getKey(row: InternalRow): (String, String) =
+    { (row.getString(0), row.getString(1)) }
 
     def union(other: InnerHashMap): Unit = map ++= other.map
 
-    def iterator: Iterator[((Int, Int), (Double, Double))] = map.iterator
+    def iterator: Iterator[((String, String), (Double, Double))] = map.iterator
 
     def size(): Int = map.size
 
