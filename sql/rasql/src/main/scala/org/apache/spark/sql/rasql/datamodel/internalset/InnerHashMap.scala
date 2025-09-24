@@ -23,6 +23,9 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
 
     // applies the Pre-Map function
     def applyPreM(newValue: (Double, Double), oldValue: (Double, Double)): (Double, Double) = {
+        println("new values:", newValue)
+        println("old values:", oldValue)
+
         prem match {
             case MMin   => if (newValue._2 < oldValue._2) newValue else oldValue
             case MMax   => if (newValue._2 > oldValue._2) newValue else oldValue
@@ -50,8 +53,8 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
 
     def shouldInsert(newValue: (Double, Double), oldValue: (Double, Double)): Boolean = {
         prem match {
-            case MMin   => newValue._1 < oldValue._1
-            case MMax   => newValue._1 > oldValue._1
+            case MMin   => newValue._2 < oldValue._2
+            case MMax   => newValue._2 > oldValue._2
             case MSum   => true
             case MCount => true
             case MLatest => true
