@@ -1,13 +1,15 @@
 package org.apache.spark.examples.sql.rasql
 
-
 import java.util.Calendar
-import java.io.File
+import java.io.{PrintWriter, File}
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 
 import org.apache.log4j.{Level, LogManager, Logger}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.{SparkConf, SparkContext}
+
 
 object RaSQLExperiments extends Serializable {
 
@@ -185,23 +187,36 @@ object RaSQLExperiments extends Serializable {
         val headers = dfResults.columns.mkString("\t")
 
 
-        // Print the headers followed by the results
-        log.info("Here are the results, here: \n")
-        println("Query Result:")
-        println(headers) // Print column headers
-        println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
-
+       // Print the headers followed by the results
+        log.info("Here are the execution results, here: \n")
+        // println("Query Result:")
+        // println(headers) // Print column headers
+        // println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
         log.info(s"Total rows: ${results.length}")
         val endMs = Calendar.getInstance().getTimeInMillis
-        log.info(f"Background Time: ${(endMs - startMs) / 1000.0}%.2f s")
-
-
-        println("Print execution plan (dfResults.explain):")
+        val executionTime = f"Background Time: ${(endMs - startMs) / 1000.0}%.2f s"
+        log.info(executionTime)
+        // println("Print execution plan (dfResults.explain):")
         // print the execution plan
-        dfResults.explain(true)
+        //dfResults.explain(true)
+
+
+        // Save to file
+        val outputContent = s"""Query Result:
+        $headers
+        ${results.map(row => row.toSeq.mkString("\t")).mkString("\n")}
+        $executionTime
+        """
+
+        val timestamp = LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
+        val fileName = s"query_results_$timestamp.txt" //file name saved with timestamp
+
+        val pw = new PrintWriter(new File(fileName))
+        pw.write(outputContent)
+        pw.close()
+        println(s"Results also saved to: $fileName")
 
         sc.stop()
-
 
     }
 }
