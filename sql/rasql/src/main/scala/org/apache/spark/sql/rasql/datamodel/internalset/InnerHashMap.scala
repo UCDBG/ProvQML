@@ -29,8 +29,8 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
         prem match {
             case MMin   => if (newValue._2 < oldValue._2) newValue else oldValue
             case MMax   => if (newValue._2 > oldValue._2) newValue else oldValue
-            case MSum   => (oldValue._1 + newValue._1, oldValue._2 + newValue._2)
-            case MCount => (oldValue._1 + 1, oldValue._2)
+            case MSum   => (oldValue._2 + newValue._2, oldValue._2 + newValue._2)
+            case MCount => (oldValue._2 + 1, oldValue._2)
             case MLatest => newValue // always take latest
         }
     }
@@ -90,13 +90,3 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
 
 }
 
-/*
-def getValue(row: InternalRow): Double = {
-        if (row.numFields > 0) {
-            val idx = row.numFields - 1
-            if (!row.isNullAt(idx)) row.getDouble(idx) else 0
-        } else {
-            0
-        }
-    }
- */
