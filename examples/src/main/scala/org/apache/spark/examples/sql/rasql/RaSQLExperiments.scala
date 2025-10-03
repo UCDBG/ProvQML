@@ -20,7 +20,7 @@ object RaSQLExperiments extends Serializable {
      *
      * use -t for multiple input file paths
      * -t file_name1=/file path/file_name1.csv -t file_name2 =/file path/file_name2.csv
-    */
+     */
     def loadDynamicCSVDF(
                           filePath: String,
                           numPartitions: Int,
@@ -36,7 +36,7 @@ object RaSQLExperiments extends Serializable {
           .option("delimiter", delimiter)
           .load(filePath)
 
-        println(s"→ Loaded CSV table with ${df.columns.length} columns: ${df.columns.mkString(", ")}")
+        println(s"→ Loaded CSV file with ${df.columns.length} columns: ${df.columns.mkString(", ")}")
         df
     }
 
@@ -133,7 +133,6 @@ object RaSQLExperiments extends Serializable {
           .set("spark.sql.shuffle.partitions", partitions.toString)
         val sc           = new SparkContext(sparkConf)
         val rasqlContext = new RaSQLContext(sc)
-        val startMs      = Calendar.getInstance().getTimeInMillis
 
 
         // Parse -t multiple relation paths if any
@@ -173,50 +172,72 @@ object RaSQLExperiments extends Serializable {
             println(s"→ Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
         }
 
+        // Get the table name(s)
+        val inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
+            graphPaths.head._1 // Just use the first table name
+        } else {
+            getFileName(graphPath)
+        }
 
-        // --- run SQL and inspect output ---
-        val dfResults = rasqlContext.sql(query)
-        println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
-        dfResults.show(truncate = false)
-        //add print: val df = sparsk.sql("SELECT name, age FROM people WHERE age > 30")
-        //df.explain()
-
-        val results = dfResults.collect()
-
-        // Get the correct column headers in the same order as data
-        val headers = dfResults.columns.mkString("\t")
-
-
-       // Print the headers followed by the results
-        log.info("Here are the execution results, here: \n")
-        // println("Query Result:")
-        // println(headers) // Print column headers
-        // println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
-        log.info(s"Total rows: ${results.length}")
-        val endMs = Calendar.getInstance().getTimeInMillis
-        val executionTime = f"Background Time: ${(endMs - startMs) / 1000.0}%.2f s"
-        log.info(executionTime)
-        // println("Print execution plan (dfResults.explain):")
-        // print the execution plan
-        //dfResults.explain(true)
-
-
-        // Save to file
-        val outputContent = s"""Query Result:
-        $headers
-        ${results.map(row => row.toSeq.mkString("\t")).mkString("\n")}
-        $executionTime
-        """
-
+        // Initialize variables
+        val executionTimes = scala.collection.mutable.ArrayBuffer[String]()
         val timestamp = LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
-        val fileName = s"query_results_$timestamp.txt" //file name saved with timestamp
+        val fileName = s"${inputFileNameForQueryResult}_query_results_$timestamp.txt" //file name saved with timestamp & input filename
+        val rowCounts = scala.collection.mutable.ArrayBuffer[String]()
+
+        //run experiment for 3 times
+        val iterationCount = 3
+        for (iteration <- 1 to iterationCount ) {
+            if (iteration == 1) {
+                println(s"=== Iteration $iteration: First run ===")
+            } else if (iteration == 2) {
+                println(s"=== Iteration $iteration: Second run ===")
+            } else {
+                println(s"=== Iteration $iteration: Final run ===")
+            }
+
+            // --- run SQL and inspect output ---
+            val startMs      = Calendar.getInstance().getTimeInMillis //time start
+            val dfResults = rasqlContext.sql(query)
+            val endMs = Calendar.getInstance().getTimeInMillis       //time ends
+
+            println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
+            val results = dfResults.collect()
+            //val headers = dfResults.columns.mkString("\t")
+
+            log.info("Query executed successfully: \n")
+            // println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+            rowCounts += s"Iteration $iteration: ${results.length} rows"
+            log.info(s"Total rows: ${results.length}")
+
+            val executionTime = f"${(endMs - startMs) / 1000.0}%.2f"
+            val executionTimeFormatted = f"Iteration $iteration execution time: ${(endMs - startMs) / 1000.0}%.2f s"
+            log.info(executionTimeFormatted)
+            executionTimes += s"Iteration $iteration: $executionTime seconds"
+            // println("Print execution plan (dfResults.explain):")
+            //dfResults.explain(true) //execution plan
+
+            //delay between iterations
+            Thread.sleep(1000)
+        }
+
+        // Save all execution times to a single file
+        val outputContent = s"""Query Execution Results:
+        Total iterations: $iterationCount
+        Row Counts: ${rowCounts.mkString("\n")}
+
+        Total Execution Time:
+        ${executionTimes.mkString("\n")}
+        Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / 3}%.2f"} seconds
+        """
 
         val pw = new PrintWriter(new File(fileName))
         pw.write(outputContent)
         pw.close()
-        println(s"Results also saved to: $fileName")
+
+        println(s"All results saved to: $fileName")
+        println(outputContent)
 
         sc.stop()
-
     }
 }

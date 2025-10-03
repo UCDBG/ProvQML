@@ -1,0 +1,12 @@
+Query Execution Results:
+        Total iterations: 3
+        Row Counts: Iteration 1: 4 rows
+Iteration 2: 4 rows
+Iteration 3: 4 rows
+
+        Total Execution Time:
+        Iteration 1: 1.95 seconds
+Iteration 2: 0.73 seconds
+Iteration 3: 0.68 seconds
+        Average execution time: 1.12 seconds
+        

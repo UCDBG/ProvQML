@@ -12,7 +12,6 @@ import java.io.Serializable
 /**
  * The inner structure that each partition contains
  *  Consist of a HashMap that is updated only when new keys are given, or when shouldInsert holds
- *
  * @param prem the Pre-Map Function
  */
 class InnerHashMap(prem: PreMapFunction) extends Serializable {
@@ -34,22 +33,6 @@ class InnerHashMap(prem: PreMapFunction) extends Serializable {
             case MLatest => newValue // always take latest
         }
     }
-    /*
-    def applyPreM(newValue: Double, value: Double): Double ={
-            prem match {
-                case MMin => math.min(newValue, value)
-                case MMax => math.max(newValue, value)
-                case MSum | MCount => newValue + value
-                case MLatest => newValue //new
-            }}
-   def shouldInsert(newValue: Double, value: Double): Boolean =
-            prem match {
-                case MMin => newValue < value
-                case MMax => newValue > value
-                case MSum | MCount => true
-                case MLatest => true //true, always insert
-            }
-     */
 
     def shouldInsert(newValue: (Double, Double), oldValue: (Double, Double)): Boolean = {
         prem match {
