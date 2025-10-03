@@ -131,7 +131,7 @@ object RaSQLExperiments extends Serializable {
           .set("spark.default.parallelism", partitions.toString)
           .set("spark.shuffle.sort.bypassMergeThreshold", partitions.toString)
           .set("spark.sql.shuffle.partitions", partitions.toString)
-        val sc           = new SparkContext(sparkConf)
+        val sc = new SparkContext(sparkConf)
         val rasqlContext = new RaSQLContext(sc)
 
 
@@ -184,6 +184,12 @@ object RaSQLExperiments extends Serializable {
         val timestamp = LocalDateTime.now.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss"))
         val fileName = s"${inputFileNameForQueryResult}_query_results_$timestamp.txt" //file name saved with timestamp & input filename
         val rowCounts = scala.collection.mutable.ArrayBuffer[String]()
+
+        // If `--warmup` passed in spark-submit args
+        if (args.contains("--warmup")) {
+            println("Running warm-up stage...")
+            rasqlContext.range(0, 10000).count()  // dummy action to warm executors
+        }
 
         //run experiment for 3 times
         val iterationCount = 3

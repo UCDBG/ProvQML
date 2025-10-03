@@ -1,21 +1,22 @@
 #!/bin/bash
 
 # Source zsh profile to load environment variables
-source ~/.zshrc
+#source ~/.zshrc
 
 warmup="true"
+MLSQLPROV="/Users/shek21/ResearchApps/mlsqlprov"
 
 # Spark Configuration
 #JAR_PATH="/home/hadoop/mlsqlprov/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar"                   #cluster jar path
-JAR_PATH="/Users/nkechiakinwale/Documents/mlsqlprov-7/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar" #local jar path; update jarpath as applicable
+JAR_PATH=$MLSQLPROV"/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar" #local jar path; update jarpath as applicable
 
 MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 # File paths
 #INITIAL_MODEL="/user/hadoop/data/hourinitmodel.csv"
 #TRAIN_VCF="/user/hadoop/data/hourtrainvcf"
-INITIAL_MODEL="/Users/nkechiakinwale/Documents/mlsqlprov-7/graphx/data/initial_model.csv" #update file path
-TRAIN_VCF="/Users/nkechiakinwale/Documents/mlsqlprov-7/graphx/data/trainvcf"              #update file path
+INITIAL_MODEL=$MLSQLPROV"/graphx/data/initial_model.csv" #update file path
+TRAIN_VCF=$MLSQLPROV"/graphx/data/trainvcf"              #update file path
 
 NUM_EXECUTORS=35
 EXECUTOR_MEMORY="32G"
@@ -42,6 +43,7 @@ EXECUTOR_CORES=4
   gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv),
   gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv)
   SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) SELECT c, cf, p, j FROM model"
+  --warmup
 
 #bin/spark-submit --master yarn --deploy-mode client --num-executors 35 --executor-memory 32G --executor-cores 4
 
