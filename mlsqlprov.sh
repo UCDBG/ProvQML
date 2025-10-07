@@ -4,7 +4,7 @@
 #source ~/.zshrc
 
 warmup="true"
-MLSQLPROV="/Users/shek21/ResearchApps/mlsqlprov"
+MLSQLPROV="/Users/username/Documents/mlsqlprov"
 
 # Spark Configuration
 #JAR_PATH="/home/hadoop/mlsqlprov/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar"                   #cluster jar path
@@ -33,6 +33,8 @@ EXECUTOR_CORES=4
   --executor-cores $EXECUTOR_CORES \
   --class "$MAIN_CLASS" \
   "$JAR_PATH" \
+  -- \
+  --warmup \
   -t initial_model="$INITIAL_MODEL" \
   -t trainvcf="$TRAIN_VCF" \
   -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model)
@@ -43,7 +45,6 @@ EXECUTOR_CORES=4
   gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv),
   gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv)
   SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) SELECT c, cf, p, j FROM model"
-  --warmup
 
 #bin/spark-submit --master yarn --deploy-mode client --num-executors 35 --executor-memory 32G --executor-cores 4
 

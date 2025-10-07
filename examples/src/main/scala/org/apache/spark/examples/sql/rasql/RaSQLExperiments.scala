@@ -124,7 +124,6 @@ object RaSQLExperiments extends Serializable {
                 log.error("No query specified.")
                 return
         }
-
         // --- init Spark & RaSQL ---
         val sparkConf         = new SparkConf()
           .setAppName("RaSQL-Experiment")
@@ -191,15 +190,15 @@ object RaSQLExperiments extends Serializable {
             rasqlContext.range(0, 10000).count()  // dummy action to warm executors
         }
 
-        //run experiment for 3 times
-        val iterationCount = 3
+        //run experiment for 4 times
+        val iterationCount = 4
         for (iteration <- 1 to iterationCount ) {
             if (iteration == 1) {
                 println(s"=== Iteration $iteration: First run ===")
             } else if (iteration == 2) {
                 println(s"=== Iteration $iteration: Second run ===")
             } else {
-                println(s"=== Iteration $iteration: Final run ===")
+                println(s"=== Iteration $iteration: Final batch run ===")
             }
 
             // --- run SQL and inspect output ---
@@ -223,8 +222,12 @@ object RaSQLExperiments extends Serializable {
             // println("Print execution plan (dfResults.explain):")
             //dfResults.explain(true) //execution plan
 
-            //delay between iterations
-            Thread.sleep(1000)
+            // Clear everything before timed runs
+            println("Cleaning cache before next iteration...")
+            rasqlContext.clearCache()
+            System.gc()  //  garbage collection
+            Thread.sleep(2000) //delay between iterations
+            println("Cache cleared.")
         }
 
         // Save all execution times to a single file
