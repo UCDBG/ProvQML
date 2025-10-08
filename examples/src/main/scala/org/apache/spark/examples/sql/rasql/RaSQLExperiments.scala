@@ -2,6 +2,7 @@ package org.apache.spark.examples.sql.rasql
 
 import java.util.Calendar
 import java.io.{PrintWriter, File}
+import java.nio.file.{Paths, Files}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -173,7 +174,7 @@ object RaSQLExperiments extends Serializable {
 
         // Get the table name(s)
         val inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
-            graphPaths.head._1 // Just use the first table name
+            graphPaths.head._1 // Use initial table name
         } else {
             getFileName(graphPath)
         }
@@ -190,8 +191,8 @@ object RaSQLExperiments extends Serializable {
             rasqlContext.range(0, 10000).count()  // dummy action to warm executors
         }
 
-        //run experiment for 4 times
-        val iterationCount = 4
+        //run experiment for 3 times
+        val iterationCount = 3
         for (iteration <- 1 to iterationCount ) {
             if (iteration == 1) {
                 println(s"=== Iteration $iteration: First run ===")
@@ -230,6 +231,17 @@ object RaSQLExperiments extends Serializable {
             println("Cache cleared.")
         }
 
+
+        //absolute path to output directory
+        //val outputDir = Paths.get("/home/hadoop/mlsqlprov-QueryResults")
+        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/mlsqlprov-QueryResults")
+
+        // Ensure directory exists
+        Files.createDirectories(outputDir)
+
+        // Build full file path
+        val resultFilePath = outputDir.resolve(fileName).toString
+
         // Save all execution times to a single file
         val outputContent = s"""Query Execution Results:
         Total iterations: $iterationCount
@@ -240,11 +252,11 @@ object RaSQLExperiments extends Serializable {
         Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / 3}%.2f"} seconds
         """
 
-        val pw = new PrintWriter(new File(fileName))
+        val pw = new PrintWriter(new File(resultFilePath))
         pw.write(outputContent)
         pw.close()
 
-        println(s"All results saved to: $fileName")
+        println(s"All results saved to: $resultFilePath")
         println(outputContent)
 
         sc.stop()

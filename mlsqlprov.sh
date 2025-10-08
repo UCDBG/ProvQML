@@ -4,7 +4,7 @@
 #source ~/.zshrc
 
 warmup="true"
-MLSQLPROV="/Users/username/Documents/mlsqlprov"
+MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
 
 # Spark Configuration
 #JAR_PATH="/home/hadoop/mlsqlprov/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar"                   #cluster jar path
@@ -15,7 +15,7 @@ MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 # File paths
 #INITIAL_MODEL="/user/hadoop/data/hourinitmodel.csv"
 #TRAIN_VCF="/user/hadoop/data/hourtrainvcf"
-INITIAL_MODEL=$MLSQLPROV"/graphx/data/initial_model.csv" #update file path
+INITIAL_MODEL=$MLSQLPROV"/graphx/data/initmodel.csv" #update file path
 TRAIN_VCF=$MLSQLPROV"/graphx/data/trainvcf"              #update file path
 
 NUM_EXECUTORS=35

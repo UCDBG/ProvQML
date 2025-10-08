@@ -5,8 +5,8 @@ Iteration 2: 4 rows
 Iteration 3: 4 rows
 
         Total Execution Time:
-        Iteration 1: 1.95 seconds
-Iteration 2: 0.73 seconds
-Iteration 3: 0.68 seconds
-        Average execution time: 1.12 seconds
+        Iteration 1: 1.89 seconds
+Iteration 2: 0.90 seconds
+Iteration 3: 0.59 seconds
+        Average execution time: 1.13 seconds
         
