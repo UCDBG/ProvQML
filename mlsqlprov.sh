@@ -3,6 +3,10 @@
 # Source zsh profile to load environment variables
 #source ~/.zshrc
 
+# number of features
+echo $1
+numFeat=$1
+
 warmup="true"
 MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
 
@@ -15,8 +19,8 @@ MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 # File paths
 #INITIAL_MODEL="/user/hadoop/data/hourinitmodel.csv"
 #TRAIN_VCF="/user/hadoop/data/hourtrainvcf"
-INITIAL_MODEL=$MLSQLPROV"/graphx/data/initmodel.csv" #update file path
-TRAIN_VCF=$MLSQLPROV"/graphx/data/trainvcf"              #update file path
+INITIAL_MODEL=$MLSQLPROV"/graphx/data/initmodel$numFeat.csv" #update file path
+TRAIN_VCF=$MLSQLPROV"/graphx/data/trainvcf"$numFeat              #update file path
 
 NUM_EXECUTORS=35
 EXECUTOR_MEMORY="32G"
