@@ -6,6 +6,7 @@
 # number of features
 echo $1
 numFeat=$1
+numTuple=$2
 
 warmup="true"
 #MLSQLPROV="/home/hadoop/mlsqlprov"
@@ -43,7 +44,7 @@ EXECUTOR_CORES=4
   -t initial_model$numFeat="$INITIAL_MODEL" \
   -t trainvcf="$TRAIN_VCF" \
   -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model$numFeat)
-  UNION (SELECT i.c, i.cf, i.p-0.1*gradient/6.0, i.j+1 FROM
+  UNION (SELECT i.c, i.cf, i.p-0.1*gradient/${numTuple}.0, i.j+1 FROM
   (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf
   WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 5),
   predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp),
