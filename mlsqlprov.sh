@@ -8,17 +8,18 @@ echo $1
 numFeat=$1
 
 warmup="true"
+#MLSQLPROV="/home/hadoop/mlsqlprov"
 MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
 
+
 # Spark Configuration
-#JAR_PATH="/home/hadoop/mlsqlprov/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar"                   #cluster jar path
-JAR_PATH=$MLSQLPROV"/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar" #local jar path; update jarpath as applicable
+JAR_PATH=$MLSQLPROV"/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar" #jar path
 
 MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 # File paths
-#INITIAL_MODEL="/user/hadoop/data/hourinitmodel.csv"
-#TRAIN_VCF="/user/hadoop/data/hourtrainvcf"
+#INITIAL_MODEL="/user/hadoop/data/hourinitmodel$numFeat.csv"
+#TRAIN_VCF="/user/hadoop/data/hourtrainvcf"$numFeat
 INITIAL_MODEL=$MLSQLPROV"/graphx/data/initmodel$numFeat.csv" #update file path
 TRAIN_VCF=$MLSQLPROV"/graphx/data/trainvcf"$numFeat              #update file path
 
@@ -39,9 +40,9 @@ EXECUTOR_CORES=4
   "$JAR_PATH" \
   -- \
   --warmup \
-  -t initial_model="$INITIAL_MODEL" \
+  -t initial_model$numFeat="$INITIAL_MODEL" \
   -t trainvcf="$TRAIN_VCF" \
-  -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model)
+  -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model$numFeat)
   UNION (SELECT i.c, i.cf, i.p-0.1*gradient/6.0, i.j+1 FROM
   (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf
   WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 5),

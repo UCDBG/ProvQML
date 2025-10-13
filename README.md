@@ -36,9 +36,10 @@ You can execute a machine learning algorithm using mlSQLProv by running
 
 # run to make bash script executable
     chmod +x mlsqlprov.sh 
+    chmod +x run-tests.sh 
 
 # execute bash script
-    ./mlsqlprov.sh
+    ./run-tests.sh
 
 # script contains the executable command
     $ bin/spark-submit --master < spark-master >  --class org.apache.spark.examples.sql.rasql.RaSQLExperiments  examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.2.0.jar  -g /path/to/graph  -q < query> 

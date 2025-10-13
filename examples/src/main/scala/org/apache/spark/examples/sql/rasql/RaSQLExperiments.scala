@@ -233,8 +233,8 @@ object RaSQLExperiments extends Serializable {
 
 
         //absolute path to output directory
-        //val outputDir = Paths.get("/home/hadoop/mlsqlprov-QueryResults")
-        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/mlsqlprov-QueryResults")
+        //val outputDir = Paths.get("/home/hadoop/QueryResults")
+        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/QueryResults")
 
         // Ensure directory exists
         Files.createDirectories(outputDir)
