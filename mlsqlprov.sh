@@ -9,8 +9,8 @@ numFeat=$1
 numTuple=$2
 
 warmup="true"
-#MLSQLPROV="/home/hadoop/mlsqlprov"
-MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
+MLSQLPROV="/home/hadoop/mlsqlprov"
+#MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
 
 
 # Spark Configuration

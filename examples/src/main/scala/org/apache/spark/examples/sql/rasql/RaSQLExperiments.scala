@@ -203,13 +203,13 @@ object RaSQLExperiments extends Serializable {
             }
 
             // --- run SQL and inspect output ---
-            val startMs      = Calendar.getInstance().getTimeInMillis //time start
+            val startMs = Calendar.getInstance().getTimeInMillis //time start
             val dfResults = rasqlContext.sql(query)
-            val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
             println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
             val results = dfResults.collect()
             //val headers = dfResults.columns.mkString("\t")
+            val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
             log.info("Query executed successfully: \n")
             // println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
@@ -233,8 +233,8 @@ object RaSQLExperiments extends Serializable {
 
 
         //absolute path to output directory
-        //val outputDir = Paths.get("/home/hadoop/QueryResults")
-        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/QueryResults")
+        val outputDir = Paths.get("/home/hadoop/QueryResults")
+//        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/QueryResults")
 
         // Ensure directory exists
         Files.createDirectories(outputDir)
