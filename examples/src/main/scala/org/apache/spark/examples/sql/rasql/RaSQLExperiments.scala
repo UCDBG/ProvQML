@@ -174,7 +174,8 @@ object RaSQLExperiments extends Serializable {
 
         // Get the table name(s)
         val inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
-            graphPaths.head._1 // Use initial table name
+//            graphPaths.head._1 // Use initial table name
+            getFileName(graphPaths.head._2)
         } else {
             getFileName(graphPath)
         }
@@ -192,7 +193,7 @@ object RaSQLExperiments extends Serializable {
         }
 
         //run experiment for 3 times
-        val iterationCount = 3
+        val iterationCount = 1
         for (iteration <- 1 to iterationCount ) {
             if (iteration == 1) {
                 println(s"=== Iteration $iteration: First run ===")
@@ -234,7 +235,7 @@ object RaSQLExperiments extends Serializable {
 
         //absolute path to output directory
         val outputDir = Paths.get("/home/hadoop/QueryResults")
-//        val outputDir = Paths.get("/Users/nkechiakinwale/Documents/QueryResults")
+//        val outputDir = Paths.get("Result")
 
         // Ensure directory exists
         Files.createDirectories(outputDir)
