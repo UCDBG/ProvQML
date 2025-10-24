@@ -36,7 +36,7 @@ NUM_EXECUTORS=35
 EXECUTOR_MEMORY="32G"
 EXECUTOR_CORES=4
 
-echo "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model${numFeat})
+echo "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model)
   UNION (SELECT i.c, i.cf, i.p-0.1*gradient/${numTuple}.0, i.j+1 FROM
     (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf
       WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < ${j}),
