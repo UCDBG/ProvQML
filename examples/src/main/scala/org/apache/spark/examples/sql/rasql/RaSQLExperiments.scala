@@ -212,9 +212,9 @@ object RaSQLExperiments extends Serializable {
             val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
             log.info("Query executed successfully: \n")
-            val headers = dfResults.columns.mkString("\t")
-            println(headers) // Print column headers
-            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+            //val headers = dfResults.columns.mkString("\t")
+            //println(headers) // Print column headers
+            //println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
             rowCounts += s"Iteration $iteration: ${results.length} rows"
             log.info(s"Total rows: ${results.length}")
 
@@ -247,6 +247,7 @@ object RaSQLExperiments extends Serializable {
 
         // Save all execution times to a single file
         val outputContent = s"""Query Execution Results:
+        for ${inputFileNameForQueryResult}_query_results_$timestamp.txt
         Total iterations: $iterationCount
         Row Counts: ${rowCounts.mkString("\n")}
 
