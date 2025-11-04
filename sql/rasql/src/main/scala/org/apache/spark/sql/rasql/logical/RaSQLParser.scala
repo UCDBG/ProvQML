@@ -2,7 +2,7 @@ package org.apache.spark.sql.rasql.logical
 
 import org.apache.spark.sql.catalyst.analysis.{UnresolvedAlias, UnresolvedAttribute, UnresolvedExtractValue, UnresolvedFunction, UnresolvedRelation, UnresolvedStar}
 import org.apache.spark.sql.catalyst.expressions.aggregate._
-import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, Cast, CurrentRow, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, NamedExpression, Not, Or, RLike, Remainder, SortDirection, SortOrder, SpecifiedWindowFrame, Subtract, UnaryMinus, UnboundedPreceding, UnresolvedWindowExpression, UnresolvedWindowFunction, UnspecifiedFrame, ValuePreceding, WindowExpression, WindowFunction, WindowSpecDefinition, aggregate}
+import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, Cast, CurrentRow, CaseWhen, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, NamedExpression, Not, Or, RLike, Remainder, SortDirection, SortOrder, SpecifiedWindowFrame, Subtract, UnaryMinus, UnboundedPreceding, UnresolvedWindowExpression, UnresolvedWindowFunction, UnspecifiedFrame, ValuePreceding, WindowExpression, WindowFunction, WindowSpecDefinition, aggregate}
 import org.apache.spark.sql.catalyst.plans.Inner
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.util.DataTypeParser
@@ -59,6 +59,12 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val PARTITION: Keyword = Keyword("PARTITION")
   val CAST: Keyword = Keyword("CAST")
   val ROW_NUMBER: Keyword = Keyword("ROW_NUMBER")
+  val CASE: Keyword = Keyword("CASE")
+  val WHEN: Keyword = Keyword("WHEN")
+  val END: Keyword = Keyword("END")
+  val ELSE: Keyword = Keyword("ELSE")
+  val THEN: Keyword = Keyword("THEN")
+
 
   val MMIN: Keyword = Keyword("mmin")
   val MMAX: Keyword = Keyword("mmax")
@@ -896,7 +902,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       )
 
   lazy val primary: PackratParser[Expression] =
-    ( literal
+    ( caseExpression
+      | literal
       | expression ~ ("[" ~> expression <~ "]") ^^{ case base ~ ordinal => UnresolvedExtractValue(base, ordinal) }
       | (expression <~ ".") ~ ident ^^
       { case base ~ fieldName => UnresolvedExtractValue(base, Literal(fieldName)) }
@@ -908,6 +915,16 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       | attributeName ^^ UnresolvedAttribute.quoted
       )
 
+
+  //NEW Case When support
+  lazy val caseExpression: PackratParser[Expression] =
+    (CASE ~> rep1(whenThenClause) ~ (ELSE ~> expression) <~ END) ^^ {
+      case whens ~ elseExpr =>
+        val flattened: Seq[Expression] = whens.flatMap { case (cond, res) => Seq(cond, res) } :+ elseExpr
+        CaseWhen(flattened)
+    }
+  lazy val whenThenClause: PackratParser[(Expression, Expression)] =
+    (WHEN ~> expression) ~ (THEN ~> expression) ^^ { case cond ~ result => (cond, result) }
 
 
   //New Window specification support (Partition By, Order By)
@@ -956,7 +973,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
     }
       )
   }
-
 
 
   lazy val dotExpressionHeader: Parser[Expression] = (ident <~ ".") ~ ident ~ rep("." ~> ident) ^^ { case i1 ~ i2 ~ rest => UnresolvedAttribute(Seq(i1, i2) ++ rest) }

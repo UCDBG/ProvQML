@@ -14,7 +14,7 @@ j=$3
 
 warmup="true"
 MLSQLPROV="/home/hadoop/mlsqlprov"
-#MLSQLPROV="/Users/nkechiakinwale/Documents/mlsqlprov-7"
+#MLSQLPROV="/Users/username/Documents/mlsqlprov-7"
 
 
 # Spark Configuration

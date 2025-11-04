@@ -52,42 +52,78 @@ for multiple input file path
   bin/spark-submit --master local --class org.apache.spark.examples.sql.rasql.RaSQLExperiments
 - /Users/username/Documents/mlsqlprov-b/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar
 - -t edge=/Users/username/Documents/mlsqlprov-b/graphx/data/edge.csv  -
-- t initial_data=/Users/nkechiakinwale/Documents/mlsqlprov-b/graphx/data/initial_data.csv
+- t initial_data=/Users/username/Documents/mlsqlprov-b/graphx/data/initial_data.csv
 - -q  "WITH RECURSIVE cpaths (Dst, Dstt, mmax AS Cnt) AS (SELECT Dst, Dstt, Cnt FROM initial_data) UNION (SELECT edge.Dst, edge.Dstt, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) SELECT Dst, Dstt, Cnt FROM cpaths"
 
 
 - -g path/to/graph: single input file path
 - -p P: to re-partition your data (optional)
-- -v V: to specify the id of the initial vertex (in case of SSSP, REACH, etc) (optional, default=1)
-- -q QUERY: to specify the input query, for instance
+  - -v V: to specify the id of the initial vertex (in case of SSSP, REACH, etc) (optional, default=1)
+    - -q QUERY: to specify the input query, for instance
 
-              Sample Input Queries: 
-              -q "WITH recursive cpaths (Dst, Dstt, mlatest AS p, mmax AS Max) AS (SELECT Dst, Dstt, p, Max FROM initial_data2) \
-                  UNION (SELECT edge3.Dst, edge3.Dstt, cpaths.p+1, cpaths.Max+1 FROM cpaths, edge3 WHERE cpaths.Dst = edge3.Src AND cpaths.Max < 5) SELECT Dst, Dstt, p, Max FROM cpaths"
-
-              -q "WITH recursive cpaths (Dst, Dstt, mlatest AS p, mmax AS Max) AS (SELECT Dst, Dstt, p, Max FROM initial_data) \
-                  UNION (SELECT i.Dst, i.Dstt, i.p+1, i.Max+1 FROM (WITH trainv AS (SELECT edge.Dst, edge.Dstt, cpaths.p, cpaths.Max FROM cpaths, edge WHERE cpaths.Dst = edge.Src AND cpaths.Max < 5.0),\
-                  predictProv AS (SELECT trainv.Dst, trainv.Dstt, trainv.p, trainv.Max FROM trainv), gradientProv AS (SELECT predictProv.Dst, predictProv.Dstt, predictProv.p, predictProv.Max FROM predictProv),\
-                  gradient AS (SELECT Dst, Dstt, p, Max FROM gradientProv) SELECT Dst, Dstt, p, Max FROM gradient) i) \
-                  SELECT Dst, Dstt, p, Max FROM cpaths
-
-                -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \
-                    UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
-                    WHERE cpaths.Dst = edge.Src) SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths" 
+                Sample Input Queries: 
+    
+                Linear Regression
+                 -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) \
+                  UNION (SELECT i.c, i.cf, i.p-0.1*gradient/n.0, i.j+1 \
+                  FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), \
+                  predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp), \
+                  gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv), \
+                  gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv) \
+                  SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) \
+                  SELECT c, cf, p, j FROM model"
 
 
-              -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \ 
-                  UNION (SELECT z.Dst, z.Cnt FROM \
-                  (WITH e AS (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src), \
-                  f AS (SELECT Dst, Cnt from e), g AS (SELECT Dst, Cnt from f), \
-                  h AS (SELECT Dst, Cnt from g) SELECT Dst, Cnt FROM h)\
-                  z) \
-                  SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths WHERE Dst > 1 ORDER BY Dst"
+              Lasso Regression 1.0 *SIGN(p) -> regularization
+              Ridge Regression 1.0*p -> regularization
+                                      Has Regularization
+                 -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) \
+                  UNION (SELECT i.c, i.cf, i.p-0.1*((gradient/6.0) + regularization), i.j+1 \
+                  FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), \
+                  predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp), \
+                  gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv), \
+                  gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv) \
+                  SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) \
+                  SELECT c, cf, p, j FROM model"
     
 
-               -q  "WITH recursive cpaths (Dst, Dummy, mmax AS Cnt) AS (SELECT 1,1,1) \
-                    UNION (SELECT edge.Dst, edge.Dummy, cpaths.Cnt FROM cpaths, edge WHERE cpaths.Dst = edge.Src) \
-                    SELECT Dst AS DistanceX, Dummy AS DummyX, Cnt AS CountX FROM cpaths" 
+                Logistic Regression - Predict and Gradient computations changed
+                    bin/spark-submit --master local --class org.apache.spark.examples.sql.rasql.RaSQLExperiments\
+                    /Users/username/Documents/mlsqlprov/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar \ 
+                    -t initial_model=/Users/username/Documents/mlsqlprov/graphx/data/initmodelcredit.csv \
+                    -t trainvcf=/Users/username/Documents/mlsqlprov/graphx/data/trainvcfcredit \
+                    -q 'WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION \
+                    (SELECT i.c, i.cf, i.p-0.1*gradient/n.0, i.j+1 FROM (WITH trainvp AS \
+                    (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 33), \
+                    predictProv AS (SELECT c, cf, p, j, i, v, y, 1.0 / (1.0 + EXP(-LEAST(GREATEST(SUM(v * p) OVER (PARTITION BY i, cf), -250), 250))) AS YP FROM trainvp), \
+                    gradientProv AS (SELECT c, cf, p, j, i, v, y, (YP - y)*v AS G0 FROM predictProv), \
+                    gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv) \
+                    SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) \
+                    SELECT c, cf, p, j FROM model'
+
+                SVM (regularization λ+p -> 1.0+p)
+                        Has Regularization
+                        Gradient computation changed
+                   -q 'WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION \
+                    (SELECT i.c, i.cf, i.p-0.1*((gradient/n.0) + 1.0*p), i.j+1 FROM (WITH trainvp AS \
+                    (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 10), \
+                    predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP  FROM trainvp), \
+                    gradientProv AS (SELECT c, cf, p, j, i, v, y, CASE WHEN y * YP < 1 THEN -y * v ELSE 0 END AS G0 FROM predictProv), \
+                    gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv) \
+                    SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) \
+                    SELECT c, cf, p, j FROM model'
+
+
+
+              
+
+                  Others
+                  -q "WITH recursive cpaths (Dst, Dstt, mlatest AS p, mmax AS Max) AS (SELECT Dst, Dstt, p, Max FROM initial_data2) \
+                      UNION (SELECT edge3.Dst, edge3.Dstt, cpaths.p+1, cpaths.Max+1 FROM cpaths, edge3 WHERE cpaths.Dst = edge3.Src AND cpaths.Max < 5) SELECT Dst, Dstt, p, Max FROM cpaths"
+
+                    -q "WITH recursive cpaths (Dst, mmax AS Cnt) AS (SELECT 1, 1) \
+                        UNION (SELECT edge.Dst, cpaths.Cnt FROM cpaths, edge \
+                        WHERE cpaths.Dst = edge.Src) SELECT Dst AS DistanceX, Cnt AS CountX FROM cpaths" 
 
 
 

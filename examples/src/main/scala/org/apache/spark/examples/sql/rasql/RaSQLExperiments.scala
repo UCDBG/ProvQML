@@ -209,13 +209,15 @@ object RaSQLExperiments extends Serializable {
 
             println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
             val results = dfResults.collect()
-            //val headers = dfResults.columns.mkString("\t")
             val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
             log.info("Query executed successfully: \n")
-            // println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+            val headers = dfResults.columns.mkString("\t")
+            println(headers) // Print column headers
+            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
             rowCounts += s"Iteration $iteration: ${results.length} rows"
             log.info(s"Total rows: ${results.length}")
+
 
             val executionTime = f"${(endMs - startMs) / 1000.0}%.2f"
             val executionTimeFormatted = f"Iteration $iteration execution time: ${(endMs - startMs) / 1000.0}%.2f s"
@@ -235,7 +237,7 @@ object RaSQLExperiments extends Serializable {
 
         //absolute path to output directory
         val outputDir = Paths.get("/home/hadoop/QueryResults")
-//        val outputDir = Paths.get("Result")
+        //val outputDir = Paths.get("/Users/username/Documents/mlsqlprov-QueryResults")
 
         // Ensure directory exists
         Files.createDirectories(outputDir)
