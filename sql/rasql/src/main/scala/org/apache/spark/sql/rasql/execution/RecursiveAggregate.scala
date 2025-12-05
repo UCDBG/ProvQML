@@ -1,5 +1,7 @@
 package org.apache.spark.sql.rasql.execution
 
+import java.util.Calendar
+
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.SQLContext
 import org.apache.spark.sql.catalyst.InternalRow
@@ -89,7 +91,9 @@ case class RecursiveAggregate(name : String, left : SparkPlan, right : SparkPlan
     def doRecursion(items: Long): Unit = {
         var newItems = items
         while(newItems > 0){
+            val startMs = Calendar.getInstance().getTimeInMillis //time start
             iteration += 1
+            println(s"##loopcnt## $iteration")
 
             /* DEBUGGING: retrieve the tuples in the query result */
 //            println("Return the result of the recursive relation")
@@ -122,6 +126,9 @@ case class RecursiveAggregate(name : String, left : SparkPlan, right : SparkPlan
 
             // delta becomes the new Recursive RDD for the next iteration
             rasqlContext.setRecursiveRDD(rasqlContext.recursiveTable, delta_)
+            val endMs = Calendar.getInstance().getTimeInMillis
+            val executionTimeFormatted = (endMs - startMs)
+            println(s"Recursive Iterations: $executionTimeFormatted")
 
             if (iteration >= 4 && newItems > 0)
                 sparkContext.

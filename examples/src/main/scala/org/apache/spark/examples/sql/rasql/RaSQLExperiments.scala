@@ -60,10 +60,10 @@ object RaSQLExperiments extends Serializable {
 
     def main(args: Array[String]): Unit = {
         // --- logging setup ---
-        Logger.getLogger("org").setLevel(Level.INFO)
-        Logger.getLogger("akka").setLevel(Level.INFO)
+        Logger.getLogger("org").setLevel(Level.ERROR)
+        Logger.getLogger("akka").setLevel(Level.ERROR)
         val log = LogManager.getRootLogger
-        log.setLevel(Level.INFO)
+        log.setLevel(Level.ERROR)
 
         // --- parse input args ---
         type OptMap = Map[String, List[String]]
@@ -76,6 +76,7 @@ object RaSQLExperiments extends Serializable {
             case ("-v" | "--vertex") :: v :: tail => nextOpt(map + ("vertex" -> (map.getOrElse("vertex", Nil) :+ v)), tail)
             case ("-t" | "--table")  :: v :: tail => //multiple input file
                 nextOpt(map + ("table"  -> (map.getOrElse("table",  Nil) :+ v)), tail)
+            case ("-m" | "--model")  :: v :: tail => nextOpt(map + ("model"  -> (map.getOrElse("model",  Nil) :+ v)), tail)
             case _ :: tail => nextOpt(map, tail)
         }
         val options     = nextOpt(Map(), args.toList)
@@ -125,8 +126,9 @@ object RaSQLExperiments extends Serializable {
                 log.error("No query specified.")
                 return
         }
+
         // --- init Spark & RaSQL ---
-        val sparkConf         = new SparkConf()
+        val sparkConf = new SparkConf()
           .setAppName("RaSQL-Experiment")
           .set("spark.default.parallelism", partitions.toString)
           .set("spark.shuffle.sort.bypassMergeThreshold", partitions.toString)
@@ -173,12 +175,16 @@ object RaSQLExperiments extends Serializable {
         }
 
         // Get the table name(s)
-        val inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
+        var inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
 //            graphPaths.head._1 // Use initial table name
             getFileName(graphPaths.head._2)
         } else {
             getFileName(graphPath)
         }
+
+        // Add the model to the result file name
+        val model: String = first("model", null)
+        inputFileNameForQueryResult = s"${inputFileNameForQueryResult}_${model}"
 
         // Initialize variables
         val executionTimes = scala.collection.mutable.ArrayBuffer[String]()
@@ -212,6 +218,7 @@ object RaSQLExperiments extends Serializable {
             val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
             log.info("Query executed successfully: \n")
+
             //val headers = dfResults.columns.mkString("\t")
             //println(headers) // Print column headers
             //println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
@@ -236,7 +243,7 @@ object RaSQLExperiments extends Serializable {
 
 
         //absolute path to output directory
-        val outputDir = Paths.get("/home/hadoop/QueryResults")
+        val outputDir = Paths.get("../mlsqlprov-results")
         //val outputDir = Paths.get("/Users/username/Documents/mlsqlprov-QueryResults")
 
         // Ensure directory exists
@@ -253,7 +260,7 @@ object RaSQLExperiments extends Serializable {
 
         Total Execution Time:
         ${executionTimes.mkString("\n")}
-        Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / 3}%.2f"} seconds
+        Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / iterationCount}%.2f"} seconds
         """
 
         val pw = new PrintWriter(new File(resultFilePath))
