@@ -26,7 +26,7 @@ MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 # File paths
 INITIAL_MODEL="${MLSQLPROV}/graphx/data/${initmodel}.csv" #update file path
-TRAIN_V="${MLSQLPROV}/graphx/data/trainv${traindata}.csv"  #update file path
+TRAIN_V="${MLSQLPROV}/graphx/data/${traindata}.csv"  #update file path
 
 NUM_EXECUTORS=35
 EXECUTOR_MEMORY="32G"
