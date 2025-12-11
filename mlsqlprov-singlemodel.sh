@@ -8,17 +8,16 @@ echo $1
 echo $2
 echo $3
 echo $4
+echo $5
 
-numFeat=$1
-numTuple=$2
-j=$3
-model=$4
-
+initmodel=$1
+traindata=$2
+numTuple=$3
+j=$4
+model=$5
 
 warmup="true"
-#MLSQLPROV="/home/hadoop/mlsqlprov"
-MLSQLPROV="/Users/shek21/ResearchApps/mlsqlprov"
-
+MLSQLPROV="/home/hadoop/mlsqlprov"
 
 # Spark Configuration
 JAR_PATH="${MLSQLPROV}/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar" #jar path
@@ -26,12 +25,12 @@ JAR_PATH="${MLSQLPROV}/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4
 MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 # File paths
-INITIAL_MODEL="${MLSQLPROV}/graphx/data/initmodel${numFeat}-single.csv" #update file path
-TRAIN_V="${MLSQLPROV}/graphx/data/trainv${numFeat}.csv"  #update file path
+INITIAL_MODEL="${MLSQLPROV}/graphx/data/${initmodel}.csv" #update file path
+TRAIN_V="${MLSQLPROV}/graphx/data/trainv${traindata}.csv"  #update file path
 
-#NUM_EXECUTORS=35
-#EXECUTOR_MEMORY="32G"
-#EXECUTOR_CORES=4
+NUM_EXECUTORS=35
+EXECUTOR_MEMORY="32G"
+EXECUTOR_CORES=4
 
 echo "modeldata = ${INITIAL_MODEL}"
 echo "data = ${TRAIN_V}"
@@ -41,13 +40,13 @@ echo "model = ${model}"
 # for cluster --master yarn
 # for local --master local
   bin/spark-submit \
-  --master local \
+  --master yarn \
+  --deploy-mode client \
+  --num-executors ${NUM_EXECUTORS} \
+  --executor-memory ${EXECUTOR_MEMORY} \
+  --executor-cores ${EXECUTOR_CORES} \
   --class ${MAIN_CLASS} \
   --conf spark.locality.wait=0s \
-  --conf spark.ui.showConsoleProgress=false \
-  --conf spark.driver.maxResultSize=16g \
-  --conf spark.driver.memory=30g \
-  --conf spark.executor.memory=30g \
   ${JAR_PATH} \
   --warmup \
   -t initial_model=${INITIAL_MODEL} \
@@ -61,7 +60,5 @@ echo "model = ${model}"
   gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv),
   gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv)
   SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) SELECT c, cf, p, j FROM model"
-
-#bin/spark-submit --master yarn --deploy-mode client --num-executors 35 --executor-memory 32G --executor-cores 4
 
 echo "Spark job completed"
