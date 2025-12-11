@@ -53,6 +53,6 @@ bgdlr="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p
   -t initial_model="${INITIAL_MODEL}" \
   -t trainvcf="${TRAIN_VCF}" \
   -m "${model}" \
-  -q "${bgdlr}"
+  -q "${!model}"
 
 echo "Spark job completed"
