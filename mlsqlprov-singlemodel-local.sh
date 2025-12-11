@@ -36,6 +36,8 @@ echo "modeldata = ${INITIAL_MODEL}"
 echo "data = ${TRAIN_V}"
 echo "model = ${model}"
 
+bgdlr="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p-0.01*gradient/${numTuple}.0, i.j+1 FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < ${j}), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp), gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv), gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv) SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) SELECT c, cf, p, j FROM model"
+
 # Execute Spark submit
 # for cluster --master yarn
 # for local --master local
@@ -52,13 +54,6 @@ echo "model = ${model}"
   -t initial_model=${INITIAL_MODEL} \
   -t trainvcf=${TRAIN_V} \
   -m "${model}" \
-  -q "WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model)
-  UNION (SELECT i.c, i.cf, i.p-0.1*gradient/${numTuple}.0, i.j+1 FROM
-  (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf
-  WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < ${j}),
-  predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp),
-  gradientProv AS (SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0 FROM predictProv),
-  gradient AS (SELECT c, cf, p, j, i, v, y, G0, SUM(G0) OVER (PARTITION BY j, c, cf) AS gradient FROM gradientProv)
-  SELECT c, cf, p, j, i, v, y, G0, gradient FROM gradient) i) SELECT c, cf, p, j FROM model"
+  -q "${bgdlr}"
 
 echo "Spark job completed"
