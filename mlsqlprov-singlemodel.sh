@@ -26,8 +26,10 @@ MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 
 # File paths
-INITIAL_MODEL="/user/hadoop/data/${initmodel}.csv" #update file path
-TRAIN_V="/user/hadoop/data/${traindata}.csv"  #update file path
+#INITIAL_MODEL="/user/hadoop/data/${initmodel}.csv" #update file path
+#TRAIN_V="/user/hadoop/data/${traindata}.csv"  #update file path
+INITIAL_MODEL="/user/hadoop/data/${initmodel}" #update file path
+TRAIN_V="/user/hadoop/data/${traindata}"  #update file path
 
 NUM_EXECUTORS=35
 EXECUTOR_MEMORY="32G"

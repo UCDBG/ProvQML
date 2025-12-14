@@ -25,8 +25,10 @@ JAR_PATH="${MLSQLPROV}/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4
 MAIN_CLASS="org.apache.spark.examples.sql.rasql.RaSQLExperiments"
 
 # File paths
-INITIAL_MODEL="${MLSQLPROV}/graphx/data/${initmodel}.csv" #update file path
-TRAIN_V="${MLSQLPROV}/graphx/data/${traindata}.csv"  #update file path
+#INITIAL_MODEL="${MLSQLPROV}/graphx/data/${initmodel}.csv" #update file path
+#TRAIN_V="${MLSQLPROV}/graphx/data/${traindata}.csv"  #update file path
+INITIAL_MODEL="${MLSQLPROV}/graphx/data/${initmodel}"
+TRAIN_V="${MLSQLPROV}/graphx/data/${traindata}"
 
 #NUM_EXECUTORS=35
 #EXECUTOR_MEMORY="32G"

@@ -22,23 +22,59 @@ object RaSQLExperiments extends Serializable {
      * use -t for multiple input file paths
      * -t file_name1=/file path/file_name1.csv -t file_name2 =/file path/file_name2.csv
      */
-    def loadDynamicCSVDF(
-                          filePath: String,
-                          numPartitions: Int,
-                          rasqlContext: RaSQLContext,
-                          delimiter: String = ",",
-                          hasHeader: Boolean = true
-                        ): DataFrame = {
+//    def loadDynamicCSVDF(
+//                          filePath: String,
+//                          numPartitions: Int,
+//                          rasqlContext: RaSQLContext,
+//                          delimiter: String = ",",
+//                          hasHeader: Boolean = true
+//                        ): DataFrame = {
+//
+//        val df = rasqlContext.read
+//          .format("com.databricks.spark.csv")
+//          .option("header", "true")
+//          .option("inferSchema", "true")
+//          .option("delimiter", delimiter)
+//          .load(filePath)
+//
+//        println(s"→ Loaded CSV file with ${df.columns.length} columns: ${df.columns.mkString(", ")}")
+//        df.repartition(numPartitions)
+//        df
+//    }
 
-        val df = rasqlContext.read
-          .format("com.databricks.spark.csv")
-          .option("header", "true")
-          .option("inferSchema", "true")
-          .option("delimiter", delimiter)
-          .load(filePath)
+    def loadDynamicDF(
+                       filePath: String,
+                       numPartitions: Int,
+                       rasqlContext: RaSQLContext,
+                       delimiter: String = ",",
+                       hasHeader: Boolean = true
+                     ): DataFrame = {
 
-        println(s"→ Loaded CSV file with ${df.columns.length} columns: ${df.columns.mkString(", ")}")
-        df
+        val p = filePath.trim.toLowerCase
+
+        // Heuristic: treat as Parquet if path ends with ".parquet" OR points to a parquet directory name
+        val isParquet =
+              p.endsWith(".parquet") ||
+              p.contains("/parquet") || p.endsWith("/parquet") ||
+              p.endsWith("_parquet") || p.contains("_parquet/")
+
+        val df =
+            if (isParquet) {
+                rasqlContext.read.parquet(filePath)
+            } else {
+                rasqlContext.read
+                  .format("com.databricks.spark.csv")
+                  .option("header", hasHeader.toString)
+                  .option("inferSchema", "true")
+                  .option("delimiter", delimiter)
+                  .load(filePath)
+            }
+
+        println(s"→ Loaded ${if (isParquet) "Parquet" else "CSV"} with ${df.columns.length} columns: ${df.columns.mkString(", ")}")
+//        df.show()
+
+        // Control parallelism
+        df.repartition(numPartitions)
     }
 
     // Create a File object and use the getName() method
@@ -159,7 +195,8 @@ object RaSQLExperiments extends Serializable {
         // Multiple named tables: each -t is one table
         if (graphPaths.nonEmpty) {
             graphPaths.foreach { case (name, path) =>
-                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
+//                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
+                val df = loadDynamicDF(path, partitions, rasqlContext, ",", hasHeader = true)
                 df.registerTempTable(name)
                 df.cache()
                 println(s"→ Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
@@ -168,7 +205,8 @@ object RaSQLExperiments extends Serializable {
             // Single -g path and dynamic table naming, not 'edge'
             require(graphPath != null && graphPath.trim.nonEmpty, "Empty -g path")
             val tableName = getFileName(graphPath)
-            val tableDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
+//            val tableDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
+            val tableDF = loadDynamicDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
             tableDF.registerTempTable(tableName)
             tableDF.cache()
             println(s"→ Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
@@ -219,9 +257,9 @@ object RaSQLExperiments extends Serializable {
 
             log.info("Query executed successfully: \n")
 
-            //val headers = dfResults.columns.mkString("\t")
-            //println(headers) // Print column headers
-            //println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+//            val headers = dfResults.columns.mkString("\t")
+//            println(headers) // Print column headers
+//            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
             rowCounts += s"Iteration $iteration: ${results.length} rows"
             log.info(s"Total rows: ${results.length}")
 
