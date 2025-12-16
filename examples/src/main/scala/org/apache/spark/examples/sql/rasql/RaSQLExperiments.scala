@@ -197,9 +197,16 @@ object RaSQLExperiments extends Serializable {
             graphPaths.foreach { case (name, path) =>
 //                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
                 val df = loadDynamicDF(path, partitions, rasqlContext, ",", hasHeader = true)
+//                df.show()
                 df.registerTempTable(name)
                 df.cache()
-                println(s"→ Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
+                println(s"Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
+
+                // Force materialization so source scan happens ONCE here (not inside recursion)
+                if(name.contains("trainvcf")) {
+                  val nTrainv = rasqlContext.table(name).count()
+                  println(s"Cached '$name' with $nTrainv rows")
+                }
             }
         } else {
             // Single -g path and dynamic table naming, not 'edge'
@@ -207,12 +214,13 @@ object RaSQLExperiments extends Serializable {
             val tableName = getFileName(graphPath)
 //            val tableDF = loadDynamicCSVDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
             val tableDF = loadDynamicDF(graphPath, partitions, rasqlContext, ",", hasHeader = true)
+//            tableDF.show()
             tableDF.registerTempTable(tableName)
             tableDF.cache()
-            println(s"→ Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
+            println(s"Registered table '$tableName' from $graphPath with columns: ${tableDF.columns.mkString(", ")}")
         }
 
-        // Get the table name(s)
+      // Get the table name(s)
         var inputFileNameForQueryResult = if (graphPaths.nonEmpty) {
 //            graphPaths.head._1 // Use initial table name
             getFileName(graphPaths.head._2)
@@ -237,8 +245,8 @@ object RaSQLExperiments extends Serializable {
         }
 
         //run experiment for 3 times
-        val iterationCount = 1
-        for (iteration <- 1 to iterationCount ) {
+        val repeatCount = 1
+        for (iteration <- 1 to repeatCount ) {
             if (iteration == 1) {
                 println(s"=== Iteration $iteration: First run ===")
             } else if (iteration == 2) {
@@ -293,12 +301,12 @@ object RaSQLExperiments extends Serializable {
         // Save all execution times to a single file
         val outputContent = s"""Query Execution Results:
         for ${inputFileNameForQueryResult}_query_results_$timestamp.txt
-        Total iterations: $iterationCount
+        Total repetition: $repeatCount
         Row Counts: ${rowCounts.mkString("\n")}
 
         Total Execution Time:
         ${executionTimes.mkString("\n")}
-        Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / iterationCount}%.2f"} seconds
+        Average execution time: ${f"${executionTimes.map(_.split(": ")(1).split(" ")(0).toDouble).sum / repeatCount}%.2f"} seconds
         """
 
         val pw = new PrintWriter(new File(resultFilePath))
