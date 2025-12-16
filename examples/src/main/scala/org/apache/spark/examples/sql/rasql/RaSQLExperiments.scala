@@ -246,13 +246,13 @@ object RaSQLExperiments extends Serializable {
 
         //run experiment for 3 times
         val repeatCount = 1
-        for (iteration <- 1 to repeatCount ) {
-            if (iteration == 1) {
-                println(s"=== Iteration $iteration: First run ===")
-            } else if (iteration == 2) {
-                println(s"=== Iteration $iteration: Second run ===")
+        for (repeat <- 1 to repeatCount ) {
+            if (repeat == 1) {
+                println(s"=== Run $repeat ===")
+            } else if (repeat == 2) {
+                println(s"=== Run $repeat ===")
             } else {
-                println(s"=== Iteration $iteration: Final batch run ===")
+                println(s"=== Run $repeat ===")
             }
 
             // --- run SQL and inspect output ---
@@ -268,14 +268,14 @@ object RaSQLExperiments extends Serializable {
 //            val headers = dfResults.columns.mkString("\t")
 //            println(headers) // Print column headers
 //            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
-            rowCounts += s"Iteration $iteration: ${results.length} rows"
+            rowCounts += s"Iteration $repeat: ${results.length} rows"
             log.info(s"Total rows: ${results.length}")
 
 
             val executionTime = f"${(endMs - startMs) / 1000.0}%.2f"
-            val executionTimeFormatted = f"Iteration $iteration execution time: ${(endMs - startMs) / 1000.0}%.2f s"
+            val executionTimeFormatted = f"Run $repeat execution time: ${(endMs - startMs) / 1000.0}%.2f s"
             log.info(executionTimeFormatted)
-            executionTimes += s"Iteration $iteration: $executionTime seconds"
+            executionTimes += s"Run $repeat: $executionTime seconds"
             // println("Print execution plan (dfResults.explain):")
             //dfResults.explain(true) //execution plan
 

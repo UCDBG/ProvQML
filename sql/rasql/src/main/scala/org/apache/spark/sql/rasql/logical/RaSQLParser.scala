@@ -38,6 +38,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val UNION: Keyword = Keyword("UNION")
   val ORDER: Keyword = Keyword("ORDER")
   val SORT: Keyword = Keyword("SORT")
+  val GROUP: Keyword = Keyword("GROUP")
+  val HAVING: Keyword = Keyword("HAVING")
   val BY: Keyword = Keyword("BY")
   val ASC: Keyword = Keyword("ASC")
   val DESC: Keyword = Keyword("DESC")
@@ -64,7 +66,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   val END: Keyword = Keyword("END")
   val ELSE: Keyword = Keyword("ELSE")
   val THEN: Keyword = Keyword("THEN")
-
 
   val MMIN: Keyword = Keyword("mmin")
   val MMAX: Keyword = Keyword("mmax")
@@ -384,7 +385,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   lazy val recursive_select: Parser[Project] =
     SELECT ~> repsep(projection, ",") ~
       (AS ~> expression).? ~
-      (FROM   ~> (recursive_subquery | recursive_relations)) ~
+      (FROM   ~> (recursive_subquery | recursive_subquery_opt | recursive_relations)) ~
       (WHERE  ~> expression).? ^^ {
       case p ~ a ~ rr ~ c =>
 
@@ -565,9 +566,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   }
 
 
-
 //extended recursive_subquery - suited for ML regression query
-  lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =
+  lazy val recursive_subquery_2nd: Parser[(Subquery, LogicalPlan)] =
   ("(" ~> (
     (WITH ~> tableIdentifier)
       ~ (AS ~> ("(" ~> recursive_select <~ ")"))
@@ -609,13 +609,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       }
       println(s"subquery4: $rewrittenSimpleSelFinal")
 
-//      // Union the tables (logical plans)
-//      val union1: LogicalPlan = Union(subquery4, rewrittenSimpleSel1)
-//      val union2: LogicalPlan = Union(union1, rewrittenSimpleSel2)
-//      val union3: LogicalPlan = Union(union2, rewrittenSimpleSel3)
-//      val combinedPlan: LogicalPlan = Union(union3, rewrittenSimpleSelFinal)
-//      println(s"combinedPlan: $combinedPlan")
-
       // Wrap the overall union with the outer alias.
       val outerSubquery: Subquery = Subquery(outerId.unquotedString, rewrittenSimpleSelFinal)
       println(s"outerSubquery: $outerSubquery")
@@ -623,8 +616,87 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       (outerSubquery, rewrittenSimpleSelFinal)
   }
 
+  // NEW: flexible number of views up to 4
+  lazy val viewDef: Parser[(TableIdentifier, Project)] =
+    tableIdentifier ~ (AS ~> ("(" ~> simple_select <~ ")")) ^^ {
+      case id ~ plan =>
+        plan match {
+          case p: Project => (id, p)
+          case other =>
+            sys.error(s"Expected Project in view definition for ${id.unquotedString}, but got: ${other.nodeName}")
+        }
+    }
 
-//testing simple extended query - didnt use
+  // Parse a comma-separated list of view defs, but enforce size <= 4
+  private def Views(views: List[(TableIdentifier, Project)]): List[(TableIdentifier, Project)] = {
+    require(views.length <= 4, s"Expected at most 4 views, but got ${views.length}")
+    views
+  }
+
+  lazy val recursive_subquery: Parser[(Subquery, LogicalPlan)] =
+    ("(" ~> (
+      (WITH ~> tableIdentifier) ~
+        (AS ~> ("(" ~> recursive_select <~ ")")) ~
+        (("," ~> rep1sep(viewDef, ",")) ?) ~
+        simple_select
+      ) <~ ")") ~ tableIdentifier ^^ {
+
+      case (((innerId ~ recSel) ~ viewsOpt) ~ finalSel) ~ outerId =>
+
+        // subquery for the recursive name
+        var lastName: String = innerId.unquotedString
+        var lastSubq: Subquery = Subquery(lastName, recSel)
+
+        // rewrite each view in order (chain semantics: each view can reference the immediately previous one)
+        val views: List[(TableIdentifier, Project)] = viewsOpt.map(Views).getOrElse(Nil)
+
+        views.foreach { case (viewId, viewProj) =>
+          val rewrittenView: LogicalPlan = viewProj transform {
+            case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == lastName =>
+              lastSubq
+          }
+
+          println(s"subquery(${viewId.unquotedString}): $rewrittenView")
+
+          lastName = viewId.unquotedString
+          lastSubq = Subquery(lastName, rewrittenView)
+        }
+
+        // rewrite the final select against the last view name (or the inner recursive name if no views)
+        val rewrittenFinal: LogicalPlan = finalSel transform {
+          case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == lastName =>
+            lastSubq
+        }
+
+        val outerSubquery: Subquery = Subquery(outerId.unquotedString, rewrittenFinal)
+        (outerSubquery, rewrittenFinal)
+    }
+
+  lazy val recursive_subquery_opt: Parser[(Subquery, LogicalPlan)] =
+    ("(" ~> (
+      (WITH ~> tableIdentifier) ~
+        (AS ~> ("(" ~> simple_select <~ ")")) ~
+        recursive_select
+      ) <~ ")") ~ tableIdentifier ^^ {
+
+      case ((innerId ~ innerSel) ~ recSel) ~ outerId =>
+
+        // subquery for the recursive name
+        var lastName: String = innerId.unquotedString
+        var lastSubq: Subquery = Subquery(lastName, innerSel)
+
+        // rewrite the final select against the last view name (or the inner recursive name if no views)
+        val rewrittenFinal: LogicalPlan = recSel transform {
+          case ur: UnresolvedRelation if ur.tableIdentifier.unquotedString == lastName =>
+            lastSubq
+        }
+
+        val outerSubquery: Subquery = Subquery(outerId.unquotedString, rewrittenFinal)
+        (outerSubquery, rewrittenFinal)
+    }
+
+
+  //testing simple extended query - didnt use
   lazy val recursive_subquery_single: Parser[(Subquery, LogicalPlan)] =
     ("(" ~> ( (WITH ~> tableIdentifier) ~ (AS ~> ("(" ~> recursive_select <~ ")")) ~ simple_select ) <~ ")" )  ~ tableIdentifier ^^ {
       case ((innerId ~ recSelect) ~ simpleSel) ~ outerId =>
@@ -686,8 +758,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       rep1sep(projectionWithAlias, ",") ~
       (FROM   ~> relations).? ~
       (WHERE  ~> expression).? ~
+      groupByClause.? ~
+      havingClause.? ~
       sortType.? ^^ {
-      case distinctOpt ~ projList ~ r ~ f ~ orderOpt =>
+      case distinctOpt ~ projList ~ r ~ f ~ groupByOpt ~ havingOpt ~ orderOpt =>
 
         println(s"=== BASE QUERY DEBUG ===")
         println(s"Projections: ${projList.mkString(", ")}")
@@ -697,13 +771,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         val withFilter = f.map(Filter(_, base)).getOrElse(base)   //if a WHERE clause exist
 
         //(A) if Distinct keyword is used, wraps plan in a Distinct class, which will eliminate duplicate rows
-        val selectDistinct =
-        if (distinctOpt.isDefined)
-          Distinct(withFilter)
-        else withFilter
-
-        //(B) if Order By is used, return a new plan with Order By applied
-        val optClause = orderOpt.map(fn => fn(selectDistinct)).getOrElse(selectDistinct)
+        val selectDistinct = if (distinctOpt.isDefined) Distinct(withFilter) else withFilter
+//
+//        //(B) if Order By is used, return a new plan with Order By applied
+//        val optClause = orderOpt.map(fn => fn(selectDistinct)).getOrElse(selectDistinct)
 
         //(C) Build aliasList for each projectionWithALias:
         val aliasList: List[Option[String]] =
@@ -742,7 +813,28 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         }
         println("Final projection: " + finalProjections)
 
-        Project(finalProjections, optClause)
+//        Project(finalProjections, optClause)
+
+        // If GROUP BY exists, wrap in Aggregate
+        groupByOpt match {
+          case Some(groupExprs) =>
+            // Aggregate expects the "aggregate expressions" (project list) as NamedExpressions
+            val agg = Aggregate(groupExprs, finalProjections, selectDistinct)
+
+            // HAVING is applied AFTER aggregation
+            val withHaving = havingOpt.map(h => Filter(h, agg)).getOrElse(agg)
+
+            // ORDER BY applies after HAVING (and after projection)
+            val ordered = orderOpt.map(fn => fn(withHaving)).getOrElse(withHaving)
+
+            // IMPORTANT: Return Project (as required), projecting aggregate output attrs
+            // (Aggregate output are Attributes, which are also NamedExpressions)
+            Project(ordered.output, ordered)
+
+          case None =>
+            // No GROUP BY: regular Project
+            Project(finalProjections, selectDistinct)
+        }
     }
 
 //new
@@ -915,6 +1007,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
       | attributeName ^^ UnresolvedAttribute.quoted
       )
 
+
+  // NEW Group By support
+  lazy val groupByClause: Parser[Seq[Expression]] = GROUP ~ BY ~> rep1sep(expression, ",")
+  lazy val havingClause: Parser[Expression] = HAVING ~> expression
 
   //NEW Case When support
   lazy val caseExpression: PackratParser[Expression] =
