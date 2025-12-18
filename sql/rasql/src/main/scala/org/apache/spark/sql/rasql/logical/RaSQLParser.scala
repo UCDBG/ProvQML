@@ -800,7 +800,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           aliasList(idx) match {
             case Some(alias) =>
               // Apply alias if present
-              UnresolvedAlias(Alias(expr, alias)())
+              Alias(expr, alias)()
             case None =>
               // Fall back to the default name from your attributes array
 //              UnresolvedAlias(Alias(expr, attributes(idx).name)())
@@ -808,7 +808,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //              println("attribute name: ", expr.toString)
 //              UnresolvedAlias(Alias(expr, expr.toString)())
               val aliasName = getExpressionName(expr)
-              UnresolvedAlias(Alias(expr, aliasName)())
+              Alias(expr, aliasName)()
           }
         }
         println("Final projection: " + finalProjections)

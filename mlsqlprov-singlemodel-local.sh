@@ -42,8 +42,7 @@ bgdlr="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p
 
 bgdlrsimp="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p-0.01*gradient/${numTuple}, i.j+1 FROM (WITH trainvp AS (SELECT model.c, model.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < ${j}), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp) SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0, SUM(2*(YP-y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) i) SELECT c, cf, p, j FROM model"
 
-bgdlrsimpopt="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p - 0.01 * (2 * (i.p * i.A - i.B))/${numTuple}, i.j+1 FROM (WITH trainv AS (SELECT c, cf, SUM(v * v) AS A, SUM(y * v) AS B FROM trainvcf GROUP BY c, cf) SELECT c, cf, p, A, B FROM model, trainv WHERE model.c = trainv.c AND model.cf = trainv.cf AND model.j < ${j}) i) SELECT c, cf, p, j FROM model"
-
+bgdlrsimpopt="WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p-0.01*(2*(i.p*i.A-i.B))/${numTuple}, i.j+1 FROM (WITH trainv AS (SELECT c, cf, SUM(v * v) AS A, SUM(y * v) AS B FROM trainvcf GROUP BY c, cf) SELECT model.c, model.cf, model.j, model.p, trainv.A, trainv.B FROM model, trainv WHERE model.c = trainv.c AND model.cf = trainv.cf AND model.j < ${j}) i) SELECT c, cf, p, j FROM model"
 
 # Execute Spark submit
 # for cluster --master yarn
