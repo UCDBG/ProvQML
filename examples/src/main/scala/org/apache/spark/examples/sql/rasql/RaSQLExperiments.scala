@@ -11,6 +11,8 @@ import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.{SparkConf, SparkContext}
 
+import org.apache.spark.sql.functions.col
+
 
 object RaSQLExperiments extends Serializable {
 
@@ -74,7 +76,8 @@ object RaSQLExperiments extends Serializable {
 //        df.show()
 
         // Control parallelism
-        df.repartition(numPartitions)
+        val repartDf = df.repartition(numPartitions)
+        repartDf
     }
 
     // Create a File object and use the getName() method
@@ -198,15 +201,21 @@ object RaSQLExperiments extends Serializable {
 //                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
                 val df = loadDynamicDF(path, partitions, rasqlContext, ",", hasHeader = true)
 //                df.show()
-                df.registerTempTable(name)
-                df.cache()
-                println(s"Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
 
                 // Force materialization so source scan happens ONCE here (not inside recursion)
-                if(name.contains("trainvcf")) {
-                  val nTrainv = rasqlContext.table(name).count()
-                  println(s"Cached '$name' with $nTrainv rows")
+                println("input data: " + name)
+                if(name.contains("trainv")) {
+                  val trainv = df.repartition(col("I"), col("CF")).cache()
+                  trainv.registerTempTable(name)
+                } else {
+                  df.registerTempTable(name)
+                  df.cache()
                 }
+                println(s"Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
+
+                val ct = rasqlContext.table(name).cache()
+                val meterialize = ct.count()
+                println(s"Cached '$name' with $meterialize rows")
             }
         } else {
             // Single -g path and dynamic table naming, not 'edge'
@@ -256,10 +265,10 @@ object RaSQLExperiments extends Serializable {
             }
 
             // --- run SQL and inspect output ---
-            val startMs = Calendar.getInstance().getTimeInMillis //time start
             val dfResults = rasqlContext.sql(query)
-
             println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
+
+            val startMs = Calendar.getInstance().getTimeInMillis //time start
             val results = dfResults.collect()
             val endMs = Calendar.getInstance().getTimeInMillis       //time ends
 
@@ -276,8 +285,8 @@ object RaSQLExperiments extends Serializable {
             val executionTimeFormatted = f"Run $repeat execution time: ${(endMs - startMs) / 1000.0}%.2f s"
             log.info(executionTimeFormatted)
             executionTimes += s"Run $repeat: $executionTime seconds"
-            // println("Print execution plan (dfResults.explain):")
-            //dfResults.explain(true) //execution plan
+//             println("Print execution plan (dfResults.explain):")
+//            dfResults.explain(true) //execution plan
 
             // Clear everything before timed runs
             println("Cleaning cache before next iteration...")

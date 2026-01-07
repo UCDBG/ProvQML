@@ -11,6 +11,7 @@ import org.apache.spark.sql.hive._
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.sql.types._
 import org.apache.spark.sql.{AnalysisException, SQLContext} //new
+import org.apache.spark.sql.catalyst.plans.logical.BroadcastHint
 //import org.apache.spark.sql.catalyst.analysis.UnresolvedWindowExpression
 
 
@@ -400,15 +401,15 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         println(s"Base relation: $rel")
 
         // the base table does not change during the iterations, so we instruct to cache it
-        //val cachedRelation = CacheHint(rel)
-        //val joined  = Join(cachedRelation, recRelation, Inner, c)
+        val cachedRelation = CacheHint(rel)
+//        val joined  = Join(cachedRelation, recRelation, Inner, c)
 
         //NEW
         //removing cache relation for debugging recursive_subquery (with the cache relation the new subquery is throwing errors)
         // caching the base relation is basically to improve performance as it’s referenced multiple times (as in recursive queries).
         val joined = rel match {
           case _: Project => recRelation
-          case _ => Join(recRelation, rel, Inner, c)
+          case _ => Join(cachedRelation, BroadcastHint(recRelation), Inner, c)
         }
 
         println ("Join condition : "+ c)
@@ -436,24 +437,53 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
         val uaGroupingKey: Seq[UnresolvedAlias] = p.take(2).collect{
           case ua: UnresolvedAttribute =>
-            val parts     = ua.name.split("\\.")
-            val simple    = parts.last // "Dst"
+            val parts = ua.name.split("\\.")
+            val simple = parts.last // "Dst"
             val namedExpr = Alias(ua, simple)() //() calls Alias.apply and generates the exprId (#n)
             UnresolvedAlias(namedExpr)
         }
         println("uaGroupingKey = " + uaGroupingKey)
         //uaGroupingKey = List(unresolvedalias('edge3.Dst AS Dst#64), unresolvedalias('edge3.Dstt AS Dstt#65))
 
-        //
+//        var restKeys: Seq[UnresolvedAlias] = Seq.empty
+//        if (!rel.isInstanceOf[Project]) {
+//          //restKeys = p.drop(2).dropRight(2).collect{
+//          restKeys = p.drop(4).collect{
+//            case ua: UnresolvedAttribute =>
+//              val parts = ua.name.split("\\.")
+//              val simple = parts.last // "Dst"
+//              val namedExpr = Alias(ua, simple)()
+//              UnresolvedAlias(namedExpr)
+//          }
+//        }
+
         var restKeys: Seq[UnresolvedAlias] = Seq.empty
         if (!rel.isInstanceOf[Project]) {
-          //restKeys = p.drop(2).dropRight(2).collect{
-          restKeys = p.drop(4).collect{
+          restKeys = p.drop(4).map {
+            // Case 1: already wrapped as UnresolvedAlias(Alias(..., "YP"))
+            case UnresolvedAlias(a: Alias) =>
+              // KEEP the Alias so name stays "YP"
+              UnresolvedAlias(a)
+
+            // Case 2: already wrapped as Alias(..., "YP")
+            case a: Alias =>
+              UnresolvedAlias(a)
+
+            // Case 3: plain attribute edge3.Dst -> Dst
             case ua: UnresolvedAttribute =>
-              val parts     = ua.name.split("\\.")
-              val simple    = parts.last // "Dst"
-              val namedExpr = Alias(ua, simple)()
-              UnresolvedAlias(namedExpr)
+              val simple = ua.name.split("\\.").last
+              UnresolvedAlias(Alias(ua, simple)())
+
+            // Case 4: window expr with no alias wrapper (rare): give it a deterministic name
+            case uwe: UnresolvedWindowExpression =>
+              UnresolvedAlias(Alias(uwe, "YP")())   // or better: generate a fresh name if you can’t know it
+
+            case we: WindowExpression =>
+              UnresolvedAlias(Alias(we, "YP")())   // or better: generate a fresh name if you can’t know it
+
+            // Case 5: anything else
+            case other =>
+              UnresolvedAlias(Alias(other, getExpressionName(other))())
           }
         }
 
@@ -468,7 +498,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         // Extract just the alias name, not the expression
         def extractAliasName(aliasExpr: Expression): String = aliasExpr match {
           case UnresolvedAlias(alias: Alias) => alias.name
-          case alias: Alias                  => alias.name
+          case alias: Alias => alias.name
           case _ =>
             val exprString = aliasExpr.toString
             val dotIndex   = exprString.indexOf(".") + 1
@@ -748,8 +778,9 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   // (Expression(dst), None), (Expression(cnt), Some(Expression(countX)))
   protected lazy val projectionWithAlias: Parser[(Expression, Option[Expression])] =
   {
-  projection ~ opt(AS ~> expression) ^^ {
-    case expr ~ optionAlias => (expr, optionAlias)}
+    projection ~ opt(AS ~> expression) ^^ {
+      case expr ~ optionAlias => (expr, optionAlias)
+    }
   }
 
   protected lazy val simple_select: Parser[Project] =
@@ -781,6 +812,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           projList.map {                                              //maps over the projection (tuple list)
             case (_, optionAlias) => optionAlias.map(extractAliasName)  //_ means ignore the first part i.e the expr, focus on optionAlias, extract aliasName if provided
           }
+
         println("aliasList-: " + aliasList)
         //i.e. aliasList-: List(None, Some(CountX))
 
@@ -811,6 +843,7 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
               Alias(expr, aliasName)()
           }
         }
+
         println("Final projection: " + finalProjections)
 
 //        Project(finalProjections, optClause)
