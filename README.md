@@ -1,4 +1,4 @@
-## ProvQML  on Spark 1.6.1 with Hive Support
+## ProvQML  on Spark with Hive Support
 ## Reproduction
 
 ----
