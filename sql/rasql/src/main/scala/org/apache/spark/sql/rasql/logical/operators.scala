@@ -21,11 +21,37 @@ case class RecursiveRelation(tableIdentifier: TableIdentifier, var output: Seq[A
 
 /**
  *  Recursive Aggregate
- */
-case class RecursiveAggregate(name: String, left: LogicalPlan, right: LogicalPlan) extends BinaryNode {
-    // left is exitRules plan
-    // right is recursive rules plan
+ */ //BinaryNode
+//case class RecursiveAggregate(name: String, left: LogicalPlan, right: LogicalPlan) extends BinaryNode {
+//    // left is exitRules plan
+//    // right is recursive rules plan
+//    override def output: Seq[Attribute] = right.output
+//}
+
+case class RecursiveAggregate(
+                               name: String,
+                               left: LogicalPlan,
+                               right: LogicalPlan,
+                               historyRight: Option[LogicalPlan] = None
+                             ) extends LogicalPlan {
+
     override def output: Seq[Attribute] = right.output
+
+    override def children: Seq[LogicalPlan] =
+        Seq(left, right) ++ historyRight.toSeq
+
+    override def withNewChildren(newChildren: Seq[LogicalPlan]): LogicalPlan = {
+        val newLeft = newChildren(0)
+        val newRight = newChildren(1)
+        val newHistoryRight =
+            if (newChildren.length > 2) Some(newChildren(2)) else None
+
+        copy(
+            left = newLeft,
+            right = newRight,
+            historyRight = newHistoryRight
+        )
+    }
 }
 
 /**

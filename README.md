@@ -44,6 +44,9 @@ You can execute a machine learning algorithm using ProvQML by running
 # script contains the executable command
     $ bin/spark-submit --master < spark-master >  --class org.apache.spark.examples.sql.rasql.RaSQLExperiments  examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.2.0.jar  -g /path/to/graph  -q < query> 
 
+# example to run
+bin/spark-submit --master local --class org.apache.spark.examples.sql.rasql.RaSQLExperiments 
+/Users/nkechiakinwale/Documents/mlsqlprov1.1/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar  -t initial_model=/Users/nkechiakinwale/Documents/mlsqlprov1.1/graphx/data/initmodel2F-single.csv -t trainvcf=/Users/nkechiakinwale/Documents/mlsqlprov1.1/graphx/data/trainvcf2F-single.csv -q 'WITH recursive model (c, cf, mmax AS p, mlatest AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p-0.1*gradient/6, i.j+1 FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp) SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0, SUM(2*(YP-y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) i) SELECT c, cf, p, j FROM model'
 
 **In more details the available flags are the following:**
 

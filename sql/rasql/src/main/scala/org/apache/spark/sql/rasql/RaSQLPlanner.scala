@@ -22,15 +22,34 @@ class RaSQLPlanner(val rc: RaSQLContext) extends SparkPlanner(rc) {
     /**
      * Set Recursive Aggregate execution plan
      */
+//    object RecursiveAggregation extends Strategy {
+//        def apply(plan: LogicalPlan): Seq[SparkPlan] = plan match {
+//            case logical.RecursiveAggregate(name, left, right) =>
+//                execution.RecursiveAggregate(name, planLater(left), planLater(right)) :: Nil
+//            case logical.RecursiveRelation(table, output) =>
+//                execution.RecursiveRelation(table.unquotedString, output) :: Nil
+//            case _ => Nil
+//        }
+//    }
+
     object RecursiveAggregation extends Strategy {
         def apply(plan: LogicalPlan): Seq[SparkPlan] = plan match {
-            case logical.RecursiveAggregate(name, left, right) =>
-                execution.RecursiveAggregate(name, planLater(left), planLater(right)) :: Nil
+            case logical.RecursiveAggregate(name, left, right, historyRight) =>
+                execution.RecursiveAggregate(
+                    name,
+                    planLater(left),
+                    planLater(right),
+                    historyRight.map(planLater)
+                ) :: Nil
+
             case logical.RecursiveRelation(table, output) =>
                 execution.RecursiveRelation(table.unquotedString, output) :: Nil
+
             case _ => Nil
         }
     }
+
+
 
 
     /**

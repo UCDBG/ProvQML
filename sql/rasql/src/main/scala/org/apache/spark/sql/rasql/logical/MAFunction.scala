@@ -38,7 +38,6 @@ case class MMax(child: Expression) extends MonotonicAggregateFunction {
     override lazy val evaluateExpression: AttributeReference = mmax
 }
 
-
 //mlatest
 case class MLatest(child: Expression) extends MonotonicAggregateFunction {
 

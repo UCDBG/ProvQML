@@ -274,9 +274,9 @@ object RaSQLExperiments extends Serializable {
 
             log.info("Query executed successfully: \n")
 
-//            val headers = dfResults.columns.mkString("\t")
-//            println(headers) // Print column headers
-//            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
+            val headers = dfResults.columns.mkString("\t")
+            println(headers) // Print column headers
+            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
             rowCounts += s"Iteration $repeat: ${results.length} rows"
             log.info(s"Total rows: ${results.length}")
 
