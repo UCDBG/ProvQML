@@ -198,15 +198,18 @@ object RaSQLExperiments extends Serializable {
         // Multiple named tables: each -t is one table
         if (graphPaths.nonEmpty) {
             graphPaths.foreach { case (name, path) =>
-//                val df = loadDynamicCSVDF(path, partitions, rasqlContext, ",", hasHeader = true)
                 val df = loadDynamicDF(path, partitions, rasqlContext, ",", hasHeader = true)
-//                df.show()
+
+              // USE FOR NO SHUFFLE
+//              df.registerTempTable(name)
+//              println(s"Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
 
                 // Force materialization so source scan happens ONCE here (not inside recursion)
                 println("input data: " + name)
-                if(name.contains("trainv")) {
+                if(name.contains("trainv")) { //(name.contains("trainv"))
                   val trainv = df.repartition(col("I"), col("CF")).cache()
                   trainv.registerTempTable(name)
+                  println ("repartition loop")
                 } else {
                   df.registerTempTable(name)
                   df.cache()
@@ -214,8 +217,8 @@ object RaSQLExperiments extends Serializable {
                 println(s"Registered table '$name' from $path with columns: ${df.columns.mkString(", ")}")
 
                 val ct = rasqlContext.table(name).cache()
-                val meterialize = ct.count()
-                println(s"Cached '$name' with $meterialize rows")
+                val materialize = ct.count()
+                println(s"Cached '$name' with $materialize rows")
             }
         } else {
             // Single -g path and dynamic table naming, not 'edge'

@@ -18,16 +18,6 @@ case class RecursiveRelation(tableIdentifier: TableIdentifier, var output: Seq[A
     override def statistics: Statistics = Statistics(Long.MaxValue)
 }
 
-
-/**
- *  Recursive Aggregate
- */ //BinaryNode
-//case class RecursiveAggregate(name: String, left: LogicalPlan, right: LogicalPlan) extends BinaryNode {
-//    // left is exitRules plan
-//    // right is recursive rules plan
-//    override def output: Seq[Attribute] = right.output
-//}
-
 case class RecursiveAggregate(
                                name: String,
                                left: LogicalPlan,

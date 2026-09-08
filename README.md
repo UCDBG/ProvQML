@@ -30,6 +30,10 @@ Next, build Spark with Hive Support (see ["Building Spark"](https://archive.apac
 
     $ build/mvn -Pyarn -Phadoop-2.4 -Dhadoop.version=2.4.0 -Phive -Phive-thriftserver -DskipTests package
 
+-q 'WITH recursive model (c, cf, mlatest as YP, mlatest as GI, mlatest as gradient, mlatest AS p, mmax AS j) AS (SELECT c, cf, YP, GI, gradient, p, j FROM initial_model
+) UNION (SELECT x.c, x.cf, x.YP, x.GI, x.gradient, x.p-0.1*gradient/6, x.j+1 FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.YP, model.GI, model.gradient, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY j, i, cf) AS YP FROM trainvp) SELECT c, cf, p, j, i, v, y, YP, 2*(YP-y)*v AS GI, SUM(2*(YP - y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) x) SELECT c, cf, YP, GI, gradient, p, j FROM model'
+
+
 
 ## Execution
 You can execute a machine learning algorithm using ProvQML by running
@@ -46,7 +50,14 @@ You can execute a machine learning algorithm using ProvQML by running
 
 # example to run
 bin/spark-submit --master local --class org.apache.spark.examples.sql.rasql.RaSQLExperiments 
-/Users/nkechiakinwale/Documents/mlsqlprov1.1/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar  -t initial_model=/Users/nkechiakinwale/Documents/mlsqlprov1.1/graphx/data/initmodel2F-single.csv -t trainvcf=/Users/nkechiakinwale/Documents/mlsqlprov1.1/graphx/data/trainvcf2F-single.csv -q 'WITH recursive model (c, cf, mmax AS p, mlatest AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT i.c, i.cf, i.p-0.1*gradient/6, i.j+1 FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY i, cf) AS YP FROM trainvp) SELECT c, cf, p, j, i, v, y, 2*(YP-y)*v AS G0, SUM(2*(YP-y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) i) SELECT c, cf, p, j FROM model'
+-q 'WITH recursive model (c, cf, mlatest as YP, mlatest as G0, mlatest as gradient, mlatest AS p, mmax AS j) AS (SELECT c, cf, YP,G0, gradient, p, j FROM initial_model) 
+UNION (SELECT x.c, x.cf, x.YP, x.G0, x.gradient, x.p-0.1*gradient/6, x.j+1 FROM 
+(WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.YP, model.G0, model.gradient, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf 
+WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), 
+predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY j, i, cf) AS YP FROM trainvp) 
+SELECT c, cf, p, j, i, v, y, YP, 2*(YP-y)*v AS G0, SUM(2*(YP - y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) x) 
+SELECT c, cf, YP, G0, gradient, p, j FROM model'
+
 
 **In more details the available flags are the following:**
 

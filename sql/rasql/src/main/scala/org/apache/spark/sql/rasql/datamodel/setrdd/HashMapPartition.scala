@@ -23,7 +23,7 @@ class HashMapPartition(val map: InnerHashMap, numFactsGenerated: Long = 0, numFa
 
     def size: Long = map.size()
 
-    def iterator: Iterator[InternalRow] = new InnerIterator(map)
+    def iterator: Iterator[InternalRow] = new InnerIterator(map) // seems to collaspe
 
     /**
      *  Applies union on partition level

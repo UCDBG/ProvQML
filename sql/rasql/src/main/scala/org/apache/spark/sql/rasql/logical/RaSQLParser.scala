@@ -2,7 +2,7 @@ package org.apache.spark.sql.rasql.logical
 
 import org.apache.spark.sql.catalyst.analysis.{UnresolvedAlias, UnresolvedAttribute, UnresolvedExtractValue, UnresolvedFunction, UnresolvedRelation, UnresolvedStar}
 import org.apache.spark.sql.catalyst.expressions.aggregate._
-import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, Cast, CurrentRow, CaseWhen, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, NamedExpression, Not, Or, RLike, Remainder, SortDirection, SortOrder, SpecifiedWindowFrame, Subtract, UnaryMinus, UnboundedPreceding, UnresolvedWindowExpression, UnresolvedWindowFunction, UnspecifiedFrame, ValuePreceding, WindowExpression, WindowFunction, WindowSpecDefinition, aggregate}
+import org.apache.spark.sql.catalyst.expressions.{Add, Alias, And, Ascending, Attribute, AttributeReference, BitwiseAnd, BitwiseNot, BitwiseOr, BitwiseXor, CaseWhen, Cast, CurrentRow, Descending, Divide, EqualNullSafe, EqualTo, Expression, GreaterThan, GreaterThanOrEqual, In, IsNotNull, IsNull, LessThan, LessThanOrEqual, Like, Literal, Multiply, NamedExpression, Not, Or, RLike, Remainder, SortDirection, SortOrder, SpecifiedWindowFrame, Subtract, UnaryMinus, UnboundedPreceding, UnresolvedWindowExpression, UnresolvedWindowFunction, UnspecifiedFrame, ValuePreceding, WindowExpression, WindowFunction, WindowSpecDefinition, aggregate}
 import org.apache.spark.sql.catalyst.plans.Inner
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.util.DataTypeParser
@@ -10,7 +10,7 @@ import org.apache.spark.sql.catalyst.{AbstractSparkSQLParser, InternalRow, Table
 import org.apache.spark.sql.hive._
 import org.apache.spark.sql.rasql.RaSQLContext
 import org.apache.spark.sql.types._
-import org.apache.spark.sql.{AnalysisException, SQLContext} //new
+import org.apache.spark.sql.{AnalysisException, SQLContext}
 import org.apache.spark.sql.catalyst.plans.logical.BroadcastHint
 //import org.apache.spark.sql.catalyst.analysis.UnresolvedWindowExpression
 import scala.language.postfixOps
@@ -18,15 +18,13 @@ import scala.language.postfixOps
 
 /**
  *  RaSQL Parser
- *
- *  Parses recursive queries into a Spark Logical plans
- *  //Takes the query as a string and create the logical plan
- *  The input queries must look like
- *
- *        WITH recursive recursive_table_name ( fields, (mmin|msum|mcount) AS name) AS
+ *  Parses recursive queries into Spark Logical plan
+ *  takes inout query as a string and create the logical plan
+ *  The input query look like this
+ *        WITH recursive recursive_table_name ( fields, (mlatest) AS name) AS
  *        | (BASE SELECT QUERY)
  *        | UNION
- *        | (RECURSIVE SELECT QUERIES)
+ *        | (RECURSIVE SELECT SUBQUERIES)
  *        | (SELECT QUERY)
  */
 
@@ -128,10 +126,9 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
           val recPartialAggregate2 = Aggregate(aggrKeyUa1, aggrKeyUa1 ++ recPartialAggr2, Subquery("RR", recursive))
           println("recPartialAggregate2: "+ recPartialAggregate2)
-          /*
+          /*sample print
          recPartialAggregate2:
           'Aggregate ['Dst,'Dstt], ['Dst,'Dstt,unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#73),unresolvedalias((mlatest('p),mode=Partial,isDistinct=true) AS p#74)]
-
           +- 'Subquery RR
              +- 'Project [unresolvedalias('edge3.Dst AS Dst#64),
              unresolvedalias('edge3.Dstt AS Dstt#65),
@@ -141,7 +138,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
                    :- Subquery cpaths
                    :  +- RecursiveRelation `cpaths`, [Dst#48,Dstt#49,Max#50,p#51]
                    +- 'UnresolvedRelation `edge3`, None
-
            */
 
 //          // partial aggregate the base query
@@ -156,12 +152,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //          //basePartialAgrAliased: unresolvedalias((mlatest(unresolvedalias('p AS p#63)),mode=Partial,isDistinct=true) AS p#77)
 //          val basePartialAggregate = Aggregate(aggrKeyUa1, aggrKeyUa1 :+ basePartialAgrAliased, base)
 //
-
-          // partial aggregate the base query
-          //serves for two premKey, p and j
-//          val basePremKey2 = base.projectList.takeRight(2)
-//          println("basePremKey2: " + basePremKey2)
-//          //return List(unresolvedalias('Max AS Max#62), unresolvedalias('p AS p#63)) //good
 
           //for 5, YP, G0 and gradient, p, j
           val basePremKey2 = base.projectList.takeRight(5) //NEW - updated from 2 to 5 for YP, G0 and gradient
@@ -206,10 +196,10 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           println("basePartialAggregate2: "+ basePartialAggregate2)
 
           // Recursive Aggregation
-          //val ra = RecursiveAggregate(t, basePartialAggregate, recPartialAggregate)
           //val ra2 = RecursiveAggregate(t, basePartialAggregate2, recPartialAggregate2)
-          val ra2 = RecursiveAggregate(t, basePartialAggregate2, recPartialAggregate2,  Some(recursive))
+          val ra2 = RecursiveAggregate(t, basePartialAggregate2, recPartialAggregate2, None) // Some(recursive))
           println(s"Created RecursiveAggregate, ra2: $ra2")
+
 
           ////////  Code block not used  - applies the an overall aggregation based on prem keys  ////////////////////////
           // Final Aggregation (not partial) to the results after recursive aggregate
@@ -222,7 +212,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
           val raMA2 = Aggregate(aggrKeyUa1, aggrKeyUa1 ++ finalAggregation2, Subquery(t + "_RA", ra2))
           println("raMA 2: "+raMA2)
           ////////////////////////////////////////////////
-
 
           // After initializing the Recursive CTE we apply the select query
           //val w = With(s, Map(t -> Subquery(t, raMA)))
@@ -277,20 +266,12 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 //        groupingKey = p.dropRight(1).map(_.asInstanceOf[UnresolvedAttribute])
         //groupingKey = p.dropRight(1).asInstanceOf[Seq[UnresolvedAttribute]]
 
-        groupingKey = p.take(2).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve first 2 attributes
-        //groupingKey = p.take(3).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve first 2 attributes //using this to grapb j
-        //groupingKey = (p.take(2) :+ p.last).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve c,cf and j -- its taking p instead of j
+        groupingKey = p.take(2).asInstanceOf[Seq[UnresolvedAttribute]] //to retrieve first 2 attributesj
         println("GroupingKey: "+ groupingKey)
-
 
 //        //original code for rest attribute (i.e aggregate attribute)
 //        //restAttributes is even of less value/not contributing any value in the recursive_select code block
 //        restAttributes = p.drop(1).asInstanceOf[Seq[UnresolvedAttribute]]
-//        println("restAttributes:"+ restAttributes)
-//        //restAttributes: List((mmax('Cnt),mode=Partial,isDistinct=true))
-
-        //recPartialAggr2: unresolvedalias((mmax('Max),mode=Partial,isDistinct=true) AS Max#75)
-
         //p is: List('Dst, 'Dstt, (mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
         val aggExprs: Seq[AggregateExpression] = p.collect {
           case agg: AggregateExpression => agg
@@ -298,7 +279,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         aggregationAttributes2 = aggExprs
         println("aggregationAttributes2 is " + aggregationAttributes2)
         //aggregationAttributes2 is List((mlatest('p),mode=Partial,isDistinct=true), (mmax('Max),mode=Partial,isDistinct=true))
-
 
         //no update needed, value is not used beyond this code block - new
         val lastAttr: UnresolvedAttribute = p.last match {
@@ -404,26 +384,24 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
         println(s"Base relation: $rel")
 
         // the base table does not change during the iterations, so we instruct to cache it
-       // val cachedRelation = CacheHint(rel)
+        val cachedRelation = CacheHint(rel)
 //        val joined  = Join(cachedRelation, recRelation, Inner, c)
 
         //NEW
         //removing cache relation for debugging recursive_subquery (with the cache relation the new subquery is throwing errors)
         // caching the base relation is basically to improve performance as it’s referenced multiple times (as in recursive queries).
+        val joined = rel match {
+          case _: Project => recRelation
+          case _ => Join(cachedRelation, BroadcastHint(recRelation), Inner, c)
+        }
+
+//        //alt for joined, uses cachedRelation
+//        //NEW - testing after extending model to yp, g0, gradient and replaced with above cos getting
+//        //Exception in thread "main" java.lang.AssertionError: assertion failed: No plan for CacheHint
 //        val joined = rel match {
 //          case _: Project => recRelation
-//          case _ => Join(cachedRelation, BroadcastHint(recRelation), Inner, c)
+//          case _ => Join(rel, BroadcastHint(recRelation), Inner, c)
 //        }
-
-        //NEW - testing after extending model to yp, g0, gradient and replaced with above cos getting
-        //Exception in thread "main" java.lang.AssertionError: assertion failed: No plan for CacheHint
-        val joined = rel match {
-          case _: Project =>
-            recRelation
-
-          case _ =>
-            Join(rel, BroadcastHint(recRelation), Inner, c)
-        }
 
         println ("Join condition : "+ c)
         println ("joined is: "+ joined)
@@ -460,7 +438,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
 
         var restKeys: Seq[UnresolvedAlias] = Seq.empty
         if (!rel.isInstanceOf[Project]) {
-          //restKeys = p.drop(2).dropRight(2).collect{
           restKeys = p.drop(7).collect{ //previously 4, NEW 7
             case ua: UnresolvedAttribute =>
               val parts = ua.name.split("\\.")
@@ -502,13 +479,6 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             val premfunction1 = UnresolvedAlias(Alias(extractExpression(firstFunc), funcName1)())
             //unresolvedalias('edge3.Max AS Max#68)
 
-            /*
-            val value = UnresolvedAlias(Alias(p.dropRight(1).last, premKey.name)()) //---incorrect
-            println("second Prem Function: "+ value)
-            //this is incorrect
-            //second Prem Function: unresolvedalias('edge3.Max AS p#67)
-            //this is where the problem is coming from
-          */
 
             //val lastExpr = p.last
             //('cpaths.p + 0.01)

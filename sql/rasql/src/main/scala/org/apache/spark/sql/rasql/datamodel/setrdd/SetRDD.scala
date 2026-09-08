@@ -31,6 +31,7 @@ class SetRDD(var partitionsRDD: RDD[HashMapPartition]) extends RDD[InternalRow](
     @transient
     final val rasqlContext: RaSQLContext = SQLContext.getActive().get.asInstanceOf[RaSQLContext]
 
+
     /** MAIN FUNCTIONS */
 
     /**
@@ -171,3 +172,4 @@ object SetRDD {
         new SetRDD(setRDDPartitions)
     }
 }
+
