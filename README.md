@@ -33,6 +33,7 @@ Next, build Spark with Hive Support (see ["Building Spark"](https://archive.apac
 
 ## Execution
 You can execute a sample machine learning algorithm using ProvQML by running:
+
 bin/spark-submit --master local —class org.apache.spark.examples.sql.rasql.RaSQLExperiments /Users/USERNAME/provqml/examples/target/scala-2.10/spark-examples-1.6.1-hadoop2.4.0.jar  -t initial_model=/Users/USERNAME/Documents/provqml/graphx/data/initmodel2F.csv -t trainvcf=/Users/USERNAME/Documents/provqml/graphx/data/trainvcf2F  -q 'WITH recursive model (c, cf, mlatest AS p, mmax AS j) AS (SELECT c, cf, p, j FROM initial_model) UNION (SELECT x.c, x.cf, x.p-0.1*gradient/6, x.j+1 FROM (WITH trainvp AS (SELECT trainvcf.c, trainvcf.cf, model.p, model.j, trainvcf.i, trainvcf.v, trainvcf.y FROM model, trainvcf WHERE trainvcf.c = model.c AND trainvcf.cf = model.cf AND model.j < 2), predictProv AS (SELECT c, cf, p, j, i, v, y, SUM(v * p) OVER (PARTITION BY j, i, cf) AS YP FROM trainvp) SELECT c, cf, p, j, i, v, y, YP, 2*(YP-y)*v AS GI, SUM(2*(YP - y)*v) OVER (PARTITION BY j, c, cf) AS gradient FROM predictProv) x) SELECT c, p, j FROM model'
 
 
