@@ -2,10 +2,12 @@ package org.apache.spark.examples.sql.rasql
 
 import java.util.Calendar
 import java.io.{PrintWriter, File}
+import java.nio.charset.StandardCharsets
 import java.nio.file.{Paths, Files}
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import org.apache.log4j.{Level, LogManager, Logger}
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.rasql.RaSQLContext
@@ -116,6 +118,7 @@ object RaSQLExperiments extends Serializable {
             case ("-t" | "--table")  :: v :: tail => //multiple input file
                 nextOpt(map + ("table"  -> (map.getOrElse("table",  Nil) :+ v)), tail)
             case ("-m" | "--model")  :: v :: tail => nextOpt(map + ("model"  -> (map.getOrElse("model",  Nil) :+ v)), tail)
+            case "--json-output" :: v :: tail => nextOpt(map + ("json-output" -> List(v)), tail)
             case _ :: tail => nextOpt(map, tail)
         }
         val options     = nextOpt(Map(), args.toList)
@@ -125,6 +128,7 @@ object RaSQLExperiments extends Serializable {
         val partitions  = first("parts", "12").toInt
         val vertex      = first("vertex", "1")
         val queryOpt    = first("query", null)
+        val jsonOutput  = Option(first("json-output")).map(path => Paths.get(path))
         require(queryOpt != null, "No query specified. Use -q <query> or -q SSSP|REACH|CC")
 
 
@@ -269,16 +273,42 @@ object RaSQLExperiments extends Serializable {
             println(s"→ Query returned ${dfResults.columns.length} columns: ${dfResults.columns.mkString(", ")}")
 
             val startMs = Calendar.getInstance().getTimeInMillis //time start
-            val results = dfResults.collect()
+            val columns = dfResults.columns
+            val keys = columns.indices.map(index => s"column_$index")
+            val jsonRows = jsonOutput.map(_ => dfResults.toDF(keys: _*).toJSON.collect())
+            val rowCount = jsonRows.map(_.length).getOrElse(dfResults.collect().length)
             val endMs = Calendar.getInstance().getTimeInMillis       //time ends
+
+            jsonOutput.zip(jsonRows).foreach { case (path, rows) =>
+                val mapper = new ObjectMapper()
+                val writer = mapper.getFactory.createGenerator(
+                    Files.newBufferedWriter(path, StandardCharsets.UTF_8))
+                try {
+                    writer.writeStartObject()
+                    writer.writeArrayFieldStart("columns")
+                    columns.foreach(writer.writeString)
+                    writer.writeEndArray()
+                    writer.writeArrayFieldStart("rows")
+                    rows.foreach { row =>
+                        val values = mapper.readTree(row)
+                        writer.writeStartArray()
+                        keys.foreach(key => writer.writeTree(values.path(key)))
+                        writer.writeEndArray()
+                    }
+                    writer.writeEndArray()
+                    writer.writeEndObject()
+                } finally {
+                    writer.close()
+                }
+            }
 
             log.info("Query executed successfully: \n")
 
 //            val headers = dfResults.columns.mkString("\t")
 //            println(headers) // Print column headers
 //            println(results.map(row => row.toSeq.mkString("\t")).mkString("\n")) // Print each row as a tab-separated string
-            rowCounts += s"Iteration $repeat: ${results.length} rows"
-            log.info(s"Total rows: ${results.length}")
+            rowCounts += s"Iteration $repeat: $rowCount rows"
+            log.info(s"Total rows: $rowCount")
 
 
             val executionTime = f"${(endMs - startMs) / 1000.0}%.2f"

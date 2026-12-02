@@ -1,3 +1,20 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 package org.apache.spark.sql.rasql.logical
 
 import org.apache.spark.sql.catalyst.analysis.{UnresolvedAlias, UnresolvedAttribute, UnresolvedExtractValue, UnresolvedFunction, UnresolvedRelation, UnresolvedStar}
@@ -95,6 +112,42 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
   var restAttributes: Seq[UnresolvedAttribute] = _
   var aggregationAttributes: Seq[UnresolvedAttribute] = _  //appropriate renaming of restAttributes to aggrgeationAttributes because i.e. mmax is aggregation
   var aggregationAttributes2: Seq[AggregateExpression] = _
+
+  // (j, c, sum() as g) or (c, cf, mlatest as p, mmax as j)
+  lazy val mlAttrs: Parser[List[RecMLAttr]] =
+    "(" ~> rep1sep(
+      (ident <~ "(" <~ ")") ~ (AS ~> ident) ^^ {
+        case func ~ name => RecMLAttr(name, Some(lexical.normalizeKeyword(func)))
+      } | premFunctionName ~ (AS ~> ident) ^^ {
+        case func ~ name => RecMLAttr(name, Some(lexical.normalizeKeyword(func)))
+      } | ident ^^ { name => RecMLAttr(name) }, ",") <~ ")"
+
+  lazy val premFunctionName: Parser[String] = MMIN | MMAX | MSUM | MCOUNT | MLATEST
+
+  // gradient(j, c, sum() as g)
+  lazy val mlDef: Parser[(String, List[RecMLAttr])] =
+    ident ~ mlAttrs ^^ { case name ~ attrs => (name, attrs) }
+
+  lazy val mlBegin: Parser[RecMLRelation] =
+    (WITH ~> RECURSIVE ~> mlDef) ~
+      (AS ~> "(" ~> simple_select <~ ")") <~ UNION <~ "(" <~ "(" ^^ {
+      case (name, attrs) ~ base => RecMLRelation(name, attrs, base)
+    }
+
+  lazy val recursive_ctes: Parser[RecMLRelation] =
+    (RECURSIVE ~> mlDef) ~ (AS ~> "(" ~> simple_select <~ ")") ^^ {
+      case (name, attrs) ~ body => RecMLRelation(name, attrs, body)
+    }
+
+  lazy val raSQLMLQuery: Parser[LogicalPlan] =
+    mlBegin ~! (
+      (simple_select <~ ")") ~
+        ("," ~> rep1sep(recursive_ctes, ",") <~ ")") ~
+        (opt(",") ~> simple_select)) ^^ {
+      case base ~ (step ~ definitions ~ query) =>
+        val from = base.copy(child = Union(base.child, step))
+        MutRecCTE(from, definitions, query)
+    }
 
   /** Starts Parsing */
   lazy val rasql: Parser[LogicalPlan] =
@@ -833,6 +886,8 @@ object RaSQLParser extends AbstractSparkSQLParser with DataTypeParser {
             case Some(alias) =>
               // Apply alias if present
               Alias(expr, alias)()
+            case None if expr.isInstanceOf[UnresolvedStar] =>
+              expr.asInstanceOf[UnresolvedStar]
             case None =>
               // Fall back to the default name from your attributes array
 //              UnresolvedAlias(Alias(expr, attributes(idx).name)())

@@ -1,15 +1,33 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one or more
+ * contributor license agreements.  See the NOTICE file distributed with
+ * this work for additional information regarding copyright ownership.
+ * The ASF licenses this file to You under the Apache License, Version 2.0
+ * (the "License"); you may not use this file except in compliance with
+ * the License.  You may obtain a copy of the License at
+ *
+ *    http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 package org.apache.spark.sql.rasql;
 
 import org.apache.spark.rdd.RDD
-import org.apache.spark.sql.catalyst.InternalRow
+import org.apache.spark.sql.catalyst.{InternalRow, TableIdentifier}
 import org.apache.spark.sql.catalyst.analysis.FunctionRegistry
 import org.apache.spark.sql.catalyst.analysis.FunctionRegistry.FunctionBuilder
-import org.apache.spark.sql.catalyst.expressions.ExpressionInfo
-import org.apache.spark.sql.catalyst.expressions.aggregate.AggregateFunction
+import org.apache.spark.sql.catalyst.analysis.{UnresolvedAttribute, UnresolvedRelation}
+import org.apache.spark.sql.catalyst.expressions.{Alias, ExpressionInfo}
+import org.apache.spark.sql.catalyst.expressions.aggregate.{AggregateExpression, AggregateFunction, Complete, Partial}
+import org.apache.spark.sql.catalyst.plans.logical.{Aggregate, LogicalPlan, Project, RepartitionByExpression, Subquery, Union, With}
 import org.apache.spark.sql.execution.ui.SQLListener
 import org.apache.spark.sql.execution.{CacheManager, SparkSQLParser}
 import org.apache.spark.sql.rasql.logical._
-import org.apache.spark.sql.types.StructType
+import org.apache.spark.sql.types.{DoubleType, StringType, StructType}
 import org.apache.spark.sql.{DataFrame, SQLContext}
 import org.apache.spark.{HashPartitioner, Logging, SparkContext}
 import org.apache.spark.sql.hive.HiveContext
@@ -55,6 +73,52 @@ class RaSQLContext(@transient override val sparkContext: SparkContext,
     experimental.extraStrategies = raSqlPlanner.strategies.toList ++ experimental.extraStrategies
     // sparks experimental.extraStrategies allows extra strategies to be injected into the query planner at runtime.
 
+    override protected[sql] def executePlan(plan: LogicalPlan): this.QueryExecution = plan match {
+        case cte: MutRecCTE =>
+            val rewritten = if (cte.definitions.nonEmpty) RaSQLProvRewriter.rewrite(cte) else cte
+            super.executePlan(recursivePlan(rewritten))
+        case _ => super.executePlan(plan)
+    }
+
+    private def recursivePlan(cte: MutRecCTE): LogicalPlan = {
+        val model = cte.from
+        val Union(initial, step) = model.child
+        val cols = model.cols
+
+        val baseExecution = super.executePlan(initial)
+        val baseOutput = baseExecution.analyzed.output
+        val base = Project(baseOutput.zip(cols).map { case (attribute, col) =>
+            Alias(attribute, col.name)()
+        }, baseExecution.analyzed)
+        val recursiveOutput = base.output.map(_.newInstance())
+        val recursiveStep = step.transform {
+            case relation: UnresolvedRelation
+                if analyzer.resolver(relation.tableIdentifier.unquotedString, model.name) =>
+                Subquery(relation.alias.getOrElse(model.name),
+                    RecursiveRelation(TableIdentifier(model.name), recursiveOutput))
+        }
+
+        def aggregate(input: LogicalPlan): LogicalPlan = {
+            val keys = cols.take(2).map(col => UnresolvedAttribute.quoted(col.name))
+            val output = cols.map { col =>
+                val attribute = UnresolvedAttribute.quoted(col.name)
+                val expression = col.aggregate.map { function =>
+                    AggregateExpression(RaSQLParser.getFunction(attribute, function),
+                        Partial, isDistinct = true)
+                }.getOrElse(attribute)
+                Alias(expression, col.name)()
+            }
+            RepartitionByExpression(keys, Aggregate(keys, output, input), Some(partitions))
+        }
+
+        recursiveTable = model.name
+        setPremF(RaSQLParser.getFunction(
+            UnresolvedAttribute.quoted(cols.last.name), cols.last.aggregate.get))
+        val recursive = RecursiveAggregate(model.name, aggregate(base), aggregate(recursiveStep))
+        val plan = With(cte.child, Map(model.name -> Subquery(model.name, recursive)))
+        println(plan.numberedTreeString)
+        plan
+    }
 
     /** PARTITIONS ORIENTED */
     var partitions: Int = this.sparkContext.getConf.get("spark.default.parallelism").toInt
